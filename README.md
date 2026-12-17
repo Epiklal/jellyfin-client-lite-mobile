@@ -42,8 +42,18 @@ go out untouched, with no transcoding, so the server has very little to do.
 
 ## Install
 
-There are no release builds yet, so build it yourself (see below) and install
-the APK with `adb install`, or copy it to the phone and open it there.
+Download `jellyfin-client-lite-<version>.apk` from the
+[releases page](https://github.com/Epiklal/jellyfin-client-lite-mobile/releases),
+open it on the phone and allow installing apps from your browser or file
+manager when Android asks. Updates install over the old version and keep your
+login and downloads.
+
+The APK is signed with this certificate (SHA-256), so you can check it with
+`apksigner verify --print-certs`:
+
+```
+4C:C2:DC:79:C0:6A:0D:8B:3C:24:F2:EB:6A:82:CA:E1:9C:0C:49:E1:37:28:25:C7:8B:B7:4A:08:24:7A:CC:D5
+```
 
 Requires Android 8.0 (API 26) or later.
 
@@ -76,7 +86,18 @@ Then:
 ./gradlew testDebugUnitTest    # unit tests (shuffle, sorting, albums, search)
 ```
 
-A release build (`./gradlew assembleRelease`) needs your own signing key.
+A release build (`./gradlew assembleRelease`) is signed when a
+`keystore.properties` file sits in the project folder (it is ignored by git):
+
+```properties
+storeFile=/path/to/release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Without it the release APK comes out unsigned. A build signed with a different
+key cannot be installed over the official one; uninstall that first.
 
 ## How it's put together
 
