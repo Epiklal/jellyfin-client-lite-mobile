@@ -3,6 +3,8 @@ package io.github.epiklal.jfclite.ui
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,91 +70,94 @@ fun SettingsScreen(vm: PlayerViewModel) {
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
-            Header(stringResource(R.string.settings_playback))
-            SwitchRow(stringResource(R.string.settings_autoplay), null, prefs.autoplay) { v -> set { it.copy(autoplay = v) } }
-            Text(
-                stringResource(R.string.settings_start_mode),
-                Modifier.padding(start = 16.dp, top = 8.dp),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            for ((mode, label) in listOf(StartMode.SHUFFLE to R.string.settings_shuffle, StartMode.SORTED to R.string.settings_sorted)) {
-                RadioRow(stringResource(label), prefs.startMode == mode) { set { it.copy(startMode = mode) } }
-            }
-            SwitchRow(
-                stringResource(R.string.settings_report),
-                stringResource(R.string.settings_report_summary),
-                prefs.reportPlayback,
-            ) { v -> set { it.copy(reportPlayback = v) } }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Header(stringResource(R.string.settings_appearance))
-            Text(
-                stringResource(R.string.settings_theme),
-                Modifier.padding(start = 16.dp, top = 8.dp),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            for ((mode, label) in listOf(
-                ThemeMode.SYSTEM to R.string.theme_system,
-                ThemeMode.LIGHT to R.string.theme_light,
-                ThemeMode.DARK to R.string.theme_dark,
-            )) {
-                RadioRow(stringResource(label), prefs.themeMode == mode) { set { it.copy(themeMode = mode) } }
-            }
-            SwitchRow(
-                stringResource(R.string.settings_pure_black),
-                stringResource(R.string.settings_pure_black_summary),
-                prefs.pureBlack,
-                enabled = prefs.isDark(),
-            ) { v -> set { it.copy(pureBlack = v) } }
-            if (dynamicColorAvailable) {
-                SwitchRow(
-                    stringResource(R.string.settings_dynamic_color),
-                    stringResource(R.string.settings_dynamic_color_summary),
-                    prefs.dynamicColor,
-                ) { v -> set { it.copy(dynamicColor = v) } }
-            }
-            SwitchRow(stringResource(R.string.settings_show_cover), null, prefs.showCover) { v -> set { it.copy(showCover = v) } }
-            SwitchRow(stringResource(R.string.settings_show_lyrics), null, prefs.showLyrics) { v -> set { it.copy(showLyrics = v) } }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Header(stringResource(R.string.settings_downloads))
-            SwitchRow(stringResource(R.string.settings_wifi_only), null, prefs.downloadOnWifiOnly) { v ->
-                set { it.copy(downloadOnWifiOnly = v) }
-            }
-            ClickRow(stringResource(R.string.downloads), stringResource(R.string.settings_storage, downloaded.size, used)) {
-                vm.showDownloads()
-                vm.open(Screen.MAIN)
-            }
-            if (downloaded.isNotEmpty()) {
-                ClickRow(stringResource(R.string.settings_delete_all), null) { confirmDelete = true }
-            }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Header(stringResource(R.string.settings_account))
-            login?.let { l ->
+        // Auf Tablets nicht über die ganze Breite: Schalter sollen nah am Text bleiben
+        Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
+                Header(stringResource(R.string.settings_playback))
+                SwitchRow(stringResource(R.string.settings_autoplay), null, prefs.autoplay) { v -> set { it.copy(autoplay = v) } }
                 Text(
-                    stringResource(R.string.settings_logged_in, l.userName, l.serverUrl),
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
+                    stringResource(R.string.settings_start_mode),
+                    Modifier.padding(start = 16.dp, top = 8.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                for ((mode, label) in listOf(StartMode.SHUFFLE to R.string.settings_shuffle, StartMode.SORTED to R.string.settings_sorted)) {
+                    RadioRow(stringResource(label), prefs.startMode == mode) { set { it.copy(startMode = mode) } }
+                }
+                SwitchRow(
+                    stringResource(R.string.settings_report),
+                    stringResource(R.string.settings_report_summary),
+                    prefs.reportPlayback,
+                ) { v -> set { it.copy(reportPlayback = v) } }
+
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Header(stringResource(R.string.settings_appearance))
+                Text(
+                    stringResource(R.string.settings_theme),
+                    Modifier.padding(start = 16.dp, top = 8.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                for ((mode, label) in listOf(
+                    ThemeMode.SYSTEM to R.string.theme_system,
+                    ThemeMode.LIGHT to R.string.theme_light,
+                    ThemeMode.DARK to R.string.theme_dark,
+                )) {
+                    RadioRow(stringResource(label), prefs.themeMode == mode) { set { it.copy(themeMode = mode) } }
+                }
+                SwitchRow(
+                    stringResource(R.string.settings_pure_black),
+                    stringResource(R.string.settings_pure_black_summary),
+                    prefs.pureBlack,
+                    enabled = prefs.isDark(),
+                ) { v -> set { it.copy(pureBlack = v) } }
+                if (dynamicColorAvailable) {
+                    SwitchRow(
+                        stringResource(R.string.settings_dynamic_color),
+                        stringResource(R.string.settings_dynamic_color_summary),
+                        prefs.dynamicColor,
+                    ) { v -> set { it.copy(dynamicColor = v) } }
+                }
+                SwitchRow(stringResource(R.string.settings_show_cover), null, prefs.showCover) { v -> set { it.copy(showCover = v) } }
+                SwitchRow(stringResource(R.string.settings_show_lyrics), null, prefs.showLyrics) { v -> set { it.copy(showLyrics = v) } }
+
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Header(stringResource(R.string.settings_downloads))
+                SwitchRow(stringResource(R.string.settings_wifi_only), null, prefs.downloadOnWifiOnly) { v ->
+                    set { it.copy(downloadOnWifiOnly = v) }
+                }
+                ClickRow(stringResource(R.string.downloads), stringResource(R.string.settings_storage, downloaded.size, used)) {
+                    vm.showDownloads()
+                    vm.open(Screen.MAIN)
+                }
+                if (downloaded.isNotEmpty()) {
+                    ClickRow(stringResource(R.string.settings_delete_all), null) { confirmDelete = true }
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Header(stringResource(R.string.settings_account))
+                login?.let { l ->
+                    Text(
+                        stringResource(R.string.settings_logged_in, l.userName, l.serverUrl),
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (status !is LibraryStatus.Loading) {
+                    ClickRow(stringResource(R.string.settings_reload), null) { vm.reloadLibrary(); vm.open(Screen.MAIN) }
+                }
+                ClickRow(stringResource(R.string.settings_logout), stringResource(R.string.settings_logout_summary)) { vm.logout() }
+
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                ClickRow(
+                    stringResource(R.string.settings_language),
+                    stringResource(R.string.settings_language_summary, stringResource(R.string.app_name)),
+                ) {}
+                Text(
+                    stringResource(R.string.settings_about, BuildConfig.VERSION_NAME),
+                    Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (status !is LibraryStatus.Loading) {
-                ClickRow(stringResource(R.string.settings_reload), null) { vm.reloadLibrary(); vm.open(Screen.MAIN) }
-            }
-            ClickRow(stringResource(R.string.settings_logout), stringResource(R.string.settings_logout_summary)) { vm.logout() }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            ClickRow(
-                stringResource(R.string.settings_language),
-                stringResource(R.string.settings_language_summary, stringResource(R.string.app_name)),
-            ) {}
-            Text(
-                stringResource(R.string.settings_about, BuildConfig.VERSION_NAME),
-                Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 

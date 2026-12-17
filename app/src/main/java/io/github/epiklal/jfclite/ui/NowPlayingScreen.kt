@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -45,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,9 +81,12 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
     val track = play.track
     var lyricsMode by rememberSaveable { mutableStateOf(prefs.showLyrics) }
 
+    // Sehr niedrige Bildschirme (kleines Handy quer): schmalere Titelleiste, damit die Knöpfe passen
+    val shortScreen = LocalConfiguration.current.screenHeightDp < 360
     Scaffold(
         topBar = {
             TopAppBar(
+                expandedHeight = if (shortScreen) 48.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
                 navigationIcon = {
                     IconButton(onClick = { vm.open(Screen.MAIN) }) {
                         Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.back))
@@ -106,40 +113,49 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
         ) {
             val width = maxWidth
             val height = maxHeight
+            // Kleine Handys quer: kaum 230 dp Höhe, dann Cover und Knöpfe kleiner
+            val compact = height < 320.dp
             when {
                 track == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.nothing_playing))
                 }
                 // Querformat: zwei Spalten, sonst bleibt für Songtext oder Cover kaum Höhe
-                width > height && width >= 560.dp -> Row(
-                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+                // (auch auf kleinen Handys, wo neben der Navigationsleiste nur ~520 dp Breite bleiben)
+                width > height -> Row(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = if (compact) 0.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (lyricsMode) {
-                        Column(Modifier.weight(0.45f), verticalArrangement = Arrangement.Center) {
+                        Column(
+                            Modifier.weight(if (compact) 0.5f else 0.45f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (prefs.showCover) {
-                                    Cover(track, 96.dp, corner = 8.dp, px = 300)
+                                    Cover(track, if (compact) 56.dp else 96.dp, corner = 8.dp, px = 300)
                                     Spacer(Modifier.width(16.dp))
                                 }
-                                TitleBlock(track.title, track.artist, track.album, Alignment.Start)
+                                TitleBlock(track.title, track.artist, if (compact) "" else track.album, Alignment.Start, titleLines = if (compact) 1 else 2)
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(if (compact) 0.dp else 8.dp))
                             SeekBar(play, vm::seekTo)
-                            Controls(play, vm, lyricsMode) { lyricsMode = !lyricsMode }
+                            Controls(play, vm, lyricsMode, compact) { lyricsMode = !lyricsMode }
                         }
                         Spacer(Modifier.width(24.dp))
-                        Box(Modifier.weight(0.55f).fillMaxHeight()) { LyricsPane(lyrics, play, vm::seekTo) }
+                        Box(Modifier.weight(if (compact) 0.5f else 0.55f).fillMaxHeight()) { LyricsPane(lyrics, play, vm::seekTo) }
                     } else {
                         if (prefs.showCover) {
                             Cover(track, (height - 16.dp).coerceIn(120.dp, width * 0.45f), corner = 12.dp, px = 800)
                             Spacer(Modifier.width(32.dp))
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                            TitleBlock(track.title, track.artist, track.album, Alignment.Start)
-                            Spacer(Modifier.height(16.dp))
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            TitleBlock(track.title, track.artist, if (compact) "" else track.album, Alignment.Start, titleLines = if (compact) 1 else 2)
+                            Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
                             SeekBar(play, vm::seekTo)
-                            Controls(play, vm, lyricsMode) { lyricsMode = !lyricsMode }
+                            Controls(play, vm, lyricsMode, compact) { lyricsMode = !lyricsMode }
                         }
                     }
                 }
@@ -186,29 +202,38 @@ private fun BoxScope.LyricsPane(lyrics: List<LyricLine>?, play: PlayState, onSee
 }
 
 @Composable
-private fun Controls(play: PlayState, vm: PlayerViewModel, lyricsMode: Boolean, onToggleLyrics: () -> Unit) {
+private fun Controls(
+    play: PlayState,
+    vm: PlayerViewModel,
+    lyricsMode: Boolean,
+    compact: Boolean = false,
+    onToggleLyrics: () -> Unit,
+) {
+    val big = if (compact) 52.dp else 72.dp
+    val skip = if (compact) 44.dp else 56.dp
+    val small = if (compact) 40.dp else 48.dp
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, stringResource(R.string.reshuffle)) }
-        IconButton(onClick = vm::previous, Modifier.size(56.dp)) {
-            Icon(Icons.Default.SkipPrevious, stringResource(R.string.previous), Modifier.size(36.dp))
+        IconButton(onClick = vm::reshuffle, Modifier.size(small)) { Icon(Icons.Default.Shuffle, stringResource(R.string.reshuffle)) }
+        IconButton(onClick = vm::previous, Modifier.size(skip)) {
+            Icon(Icons.Default.SkipPrevious, stringResource(R.string.previous), Modifier.size(skip * 0.64f))
         }
-        FilledIconButton(onClick = vm::togglePlay, Modifier.size(72.dp)) {
+        FilledIconButton(onClick = vm::togglePlay, Modifier.size(big)) {
             if (play.buffering && play.playWhenReady) {
                 CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onPrimary)
             } else if (play.playWhenReady) {
-                Icon(Icons.Default.Pause, stringResource(R.string.pause), Modifier.size(40.dp))
+                Icon(Icons.Default.Pause, stringResource(R.string.pause), Modifier.size(big * 0.55f))
             } else {
-                Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(40.dp))
+                Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(big * 0.55f))
             }
         }
-        IconButton(onClick = vm::next, Modifier.size(56.dp)) {
-            Icon(Icons.Default.SkipNext, stringResource(R.string.next), Modifier.size(36.dp))
+        IconButton(onClick = vm::next, Modifier.size(skip)) {
+            Icon(Icons.Default.SkipNext, stringResource(R.string.next), Modifier.size(skip * 0.64f))
         }
-        IconButton(onClick = onToggleLyrics) {
+        IconButton(onClick = onToggleLyrics, Modifier.size(small)) {
             Icon(
                 if (lyricsMode) Icons.Filled.Lyrics else Icons.Outlined.Lyrics,
                 stringResource(R.string.lyrics),
@@ -219,12 +244,12 @@ private fun Controls(play: PlayState, vm: PlayerViewModel, lyricsMode: Boolean, 
 }
 
 @Composable
-private fun TitleBlock(title: String, artist: String, album: String, align: Alignment.Horizontal) {
+private fun TitleBlock(title: String, artist: String, album: String, align: Alignment.Horizontal, titleLines: Int = 2) {
     val textAlign = if (align == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start
     Column(horizontalAlignment = align) {
         Text(
             title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
+            maxLines = titleLines, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
         )
         Text(artist, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = textAlign)
         if (album.isNotEmpty()) Text(
