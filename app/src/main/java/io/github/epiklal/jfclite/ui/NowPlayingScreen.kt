@@ -4,11 +4,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +76,6 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
     val pending by vm.pendingDownloads.collectAsState()
     val track = play.track
     var lyricsMode by rememberSaveable { mutableStateOf(prefs.showLyrics) }
-    val hasLyrics = !lyrics.isNullOrEmpty()
 
     Scaffold(
         topBar = {
@@ -99,74 +101,119 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
             )
         },
     ) { padding ->
-        Column(
-            Modifier.padding(padding).fillMaxSize().navigationBarsPadding().padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        BoxWithConstraints(
+            Modifier.padding(padding).fillMaxSize().navigationBarsPadding().displayCutoutPadding(),
         ) {
-            if (track == null) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(stringResource(R.string.nothing_playing)) }
-            } else if (lyricsMode) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (prefs.showCover) {
-                        Cover(track, 64.dp, px = 200)
-                        Spacer(Modifier.width(16.dp))
-                    }
-                    TitleBlock(track.title, track.artist, track.album, Alignment.Start)
+            val width = maxWidth
+            val height = maxHeight
+            when {
+                track == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.nothing_playing))
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when {
-                        lyrics == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                        !hasLyrics -> Text(
-                            stringResource(R.string.no_lyrics),
-                            Modifier.align(Alignment.Center),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        else -> LyricsView(lyrics!!, play.positionMs, onSeek = vm::seekTo)
-                    }
-                }
-            } else {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val side = minOf(maxWidth, maxHeight - 96.dp).coerceAtLeast(120.dp)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (prefs.showCover) Cover(track, side, corner = 12.dp, px = 800)
-                        Spacer(Modifier.height(20.dp))
-                        TitleBlock(track.title, track.artist, track.album, Alignment.CenterHorizontally)
-                    }
-                }
-            }
-
-            SeekBar(play, vm::seekTo)
-
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, stringResource(R.string.reshuffle)) }
-                IconButton(onClick = vm::previous, Modifier.size(56.dp)) {
-                    Icon(Icons.Default.SkipPrevious, stringResource(R.string.previous), Modifier.size(36.dp))
-                }
-                FilledIconButton(onClick = vm::togglePlay, Modifier.size(72.dp)) {
-                    if (play.buffering && play.playWhenReady) {
-                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    } else if (play.playWhenReady) {
-                        Icon(Icons.Default.Pause, stringResource(R.string.pause), Modifier.size(40.dp))
+                // Querformat: zwei Spalten, sonst bleibt für Songtext oder Cover kaum Höhe
+                width > height && width >= 560.dp -> Row(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (lyricsMode) {
+                        Column(Modifier.weight(0.45f), verticalArrangement = Arrangement.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (prefs.showCover) {
+                                    Cover(track, 96.dp, corner = 8.dp, px = 300)
+                                    Spacer(Modifier.width(16.dp))
+                                }
+                                TitleBlock(track.title, track.artist, track.album, Alignment.Start)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            SeekBar(play, vm::seekTo)
+                            Controls(play, vm, lyricsMode) { lyricsMode = !lyricsMode }
+                        }
+                        Spacer(Modifier.width(24.dp))
+                        Box(Modifier.weight(0.55f).fillMaxHeight()) { LyricsPane(lyrics, play, vm::seekTo) }
                     } else {
-                        Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(40.dp))
+                        if (prefs.showCover) {
+                            Cover(track, (height - 16.dp).coerceIn(120.dp, width * 0.45f), corner = 12.dp, px = 800)
+                            Spacer(Modifier.width(32.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                            TitleBlock(track.title, track.artist, track.album, Alignment.Start)
+                            Spacer(Modifier.height(16.dp))
+                            SeekBar(play, vm::seekTo)
+                            Controls(play, vm, lyricsMode) { lyricsMode = !lyricsMode }
+                        }
                     }
                 }
-                IconButton(onClick = vm::next, Modifier.size(56.dp)) {
-                    Icon(Icons.Default.SkipNext, stringResource(R.string.next), Modifier.size(36.dp))
-                }
-                IconButton(onClick = { lyricsMode = !lyricsMode }) {
-                    Icon(
-                        if (lyricsMode) Icons.Filled.Lyrics else Icons.Outlined.Lyrics,
-                        stringResource(R.string.lyrics),
-                        tint = if (lyricsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    )
+                else -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (lyricsMode) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (prefs.showCover) {
+                                Cover(track, 64.dp, px = 200)
+                                Spacer(Modifier.width(16.dp))
+                            }
+                            TitleBlock(track.title, track.artist, track.album, Alignment.Start)
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(lyrics, play, vm::seekTo) }
+                    } else {
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            val side = minOf(maxWidth, maxHeight - 96.dp).coerceAtLeast(120.dp)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (prefs.showCover) Cover(track, side, corner = 12.dp, px = 800)
+                                Spacer(Modifier.height(20.dp))
+                                TitleBlock(track.title, track.artist, track.album, Alignment.CenterHorizontally)
+                            }
+                        }
+                    }
+                    SeekBar(play, vm::seekTo)
+                    Controls(play, vm, lyricsMode) { lyricsMode = !lyricsMode }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.LyricsPane(lyrics: List<LyricLine>?, play: PlayState, onSeek: (Long) -> Unit) {
+    when {
+        lyrics == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+        lyrics.isEmpty() -> Text(
+            stringResource(R.string.no_lyrics),
+            Modifier.align(Alignment.Center),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        else -> LyricsView(lyrics, play.positionMs, onSeek)
+    }
+}
+
+@Composable
+private fun Controls(play: PlayState, vm: PlayerViewModel, lyricsMode: Boolean, onToggleLyrics: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, stringResource(R.string.reshuffle)) }
+        IconButton(onClick = vm::previous, Modifier.size(56.dp)) {
+            Icon(Icons.Default.SkipPrevious, stringResource(R.string.previous), Modifier.size(36.dp))
+        }
+        FilledIconButton(onClick = vm::togglePlay, Modifier.size(72.dp)) {
+            if (play.buffering && play.playWhenReady) {
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onPrimary)
+            } else if (play.playWhenReady) {
+                Icon(Icons.Default.Pause, stringResource(R.string.pause), Modifier.size(40.dp))
+            } else {
+                Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(40.dp))
+            }
+        }
+        IconButton(onClick = vm::next, Modifier.size(56.dp)) {
+            Icon(Icons.Default.SkipNext, stringResource(R.string.next), Modifier.size(36.dp))
+        }
+        IconButton(onClick = onToggleLyrics) {
+            Icon(
+                if (lyricsMode) Icons.Filled.Lyrics else Icons.Outlined.Lyrics,
+                stringResource(R.string.lyrics),
+                tint = if (lyricsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

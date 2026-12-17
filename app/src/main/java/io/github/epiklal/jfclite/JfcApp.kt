@@ -44,7 +44,7 @@ class JfcApp : Application(), Configuration.Provider, ImageLoaderFactory {
     /**
      * Ab Android 12 auch dem System sagen, ob die App hell oder dunkel ist: dann passen
      * Startfenster und Systemdialoge dazu. Die Activity zeichnet sich dabei nur neu
-     * (configChanges="uiMode"), sie wird nicht neu erzeugt.
+     * (configChanges im Manifest), sie wird nicht neu erzeugt.
      */
     private fun followThemeSetting() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return

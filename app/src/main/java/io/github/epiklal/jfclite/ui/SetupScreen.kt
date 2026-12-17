@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -185,89 +187,91 @@ fun SetupScreen(onDone: () -> Unit, vm: SetupViewModel = viewModel()) {
     val busy by vm.busy.collectAsState()
     val error by vm.error.collectAsState()
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Spacer(Modifier.height(24.dp))
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.titleMedium)
+    // Im Querformat und auf Tablets nicht über die ganze Breite ziehen
+    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.titleMedium)
 
-        when (val s = step) {
-            SetupStep.Server -> {
-                var url by remember { mutableStateOf(Graph.settings.lastServerUrl) }
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.setup_server_hint)) },
-                    placeholder = { Text(stringResource(R.string.setup_server_example)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { vm.checkServer(url) }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(onClick = { vm.checkServer(url) }, enabled = !busy && url.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.setup_check))
-                }
-            }
-
-            is SetupStep.Login -> {
-                Text(stringResource(R.string.setup_found, s.info.ServerName, s.info.Version))
-                if (s.httpWarning) {
-                    Card { Text(stringResource(R.string.setup_http_warning), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
-                }
-                Button(onClick = { vm.startQuickConnect(onDone) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.setup_quick_connect))
-                }
-                Text(stringResource(R.string.setup_password_login), style = MaterialTheme.typography.titleSmall)
-                var user by remember { mutableStateOf("") }
-                var pw by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = user, onValueChange = { user = it },
-                    label = { Text(stringResource(R.string.setup_username)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = pw, onValueChange = { pw = it },
-                    label = { Text(stringResource(R.string.setup_password)) }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { vm.login(user, pw, onDone) }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(stringResource(R.string.setup_password_note), style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = vm::back) { Text(stringResource(R.string.setup_back)) }
-                    Button(onClick = { vm.login(user, pw, onDone) }, enabled = !busy && user.isNotBlank()) {
-                        Text(stringResource(R.string.setup_login))
+            when (val s = step) {
+                SetupStep.Server -> {
+                    var url by remember { mutableStateOf(Graph.settings.lastServerUrl) }
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text(stringResource(R.string.setup_server_hint)) },
+                        placeholder = { Text(stringResource(R.string.setup_server_example)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { vm.checkServer(url) }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(onClick = { vm.checkServer(url) }, enabled = !busy && url.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.setup_check))
                     }
                 }
-            }
 
-            is SetupStep.QuickConnect -> {
-                Text(stringResource(R.string.setup_quick_connect_info))
-                Text(
-                    s.code,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 40.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text(stringResource(R.string.setup_quick_connect_waiting))
+                is SetupStep.Login -> {
+                    Text(stringResource(R.string.setup_found, s.info.ServerName, s.info.Version))
+                    if (s.httpWarning) {
+                        Card { Text(stringResource(R.string.setup_http_warning), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
+                    }
+                    Button(onClick = { vm.startQuickConnect(onDone) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.setup_quick_connect))
+                    }
+                    Text(stringResource(R.string.setup_password_login), style = MaterialTheme.typography.titleSmall)
+                    var user by remember { mutableStateOf("") }
+                    var pw by remember { mutableStateOf("") }
+                    OutlinedTextField(
+                        value = user, onValueChange = { user = it },
+                        label = { Text(stringResource(R.string.setup_username)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pw, onValueChange = { pw = it },
+                        label = { Text(stringResource(R.string.setup_password)) }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { vm.login(user, pw, onDone) }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(stringResource(R.string.setup_password_note), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = vm::back) { Text(stringResource(R.string.setup_back)) }
+                        Button(onClick = { vm.login(user, pw, onDone) }, enabled = !busy && user.isNotBlank()) {
+                            Text(stringResource(R.string.setup_login))
+                        }
+                    }
                 }
-                TextButton(onClick = vm::cancelQuickConnect) { Text(stringResource(R.string.cancel)) }
-            }
-        }
 
-        if (busy) CircularProgressIndicator()
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                is SetupStep.QuickConnect -> {
+                    Text(stringResource(R.string.setup_quick_connect_info))
+                    Text(
+                        s.code,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.setup_quick_connect_waiting))
+                    }
+                    TextButton(onClick = vm::cancelQuickConnect) { Text(stringResource(R.string.cancel)) }
+                }
+            }
+
+            if (busy) CircularProgressIndicator()
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
     }
 }
