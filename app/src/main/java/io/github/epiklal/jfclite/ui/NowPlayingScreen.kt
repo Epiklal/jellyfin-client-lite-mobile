@@ -1,0 +1,252 @@
+package io.github.epiklal.jfclite.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Downloading
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.epiklal.jfclite.Graph
+import io.github.epiklal.jfclite.R
+import io.github.epiklal.jfclite.data.LyricLine
+import io.github.epiklal.jfclite.data.formatDuration
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NowPlayingScreen(vm: PlayerViewModel) {
+    val play by vm.play.collectAsState()
+    val lyrics by vm.lyrics.collectAsState()
+    val prefs by vm.prefs.collectAsState()
+    val downloaded by vm.downloaded.collectAsState()
+    val pending by vm.pendingDownloads.collectAsState()
+    val track = play.track
+    var lyricsMode by rememberSaveable { mutableStateOf(prefs.showLyrics) }
+    val hasLyrics = !lyrics.isNullOrEmpty()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = { vm.open(Screen.MAIN) }) {
+                        Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.back))
+                    }
+                },
+                title = { Text(stringResource(R.string.now_playing)) },
+                actions = {
+                    if (track != null) {
+                        IconButton(onClick = { vm.showAlbum(track) }) { Icon(Icons.Default.Album, stringResource(R.string.show_album)) }
+                        when {
+                            track.id in downloaded -> Icon(Icons.Default.DownloadDone, null, Modifier.padding(12.dp))
+                            track.id in pending -> Icon(Icons.Default.Downloading, null, Modifier.padding(12.dp))
+                            !Graph.library.isOffline -> IconButton(onClick = { vm.download(listOf(track)) }) {
+                                Icon(Icons.Default.Download, stringResource(R.string.download))
+                            }
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).fillMaxSize().navigationBarsPadding().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (track == null) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(stringResource(R.string.nothing_playing)) }
+            } else if (lyricsMode) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (prefs.showCover) {
+                        Cover(track, 64.dp, px = 200)
+                        Spacer(Modifier.width(16.dp))
+                    }
+                    TitleBlock(track.title, track.artist, track.album, Alignment.Start)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        lyrics == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        !hasLyrics -> Text(
+                            stringResource(R.string.no_lyrics),
+                            Modifier.align(Alignment.Center),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        else -> LyricsView(lyrics!!, play.positionMs, onSeek = vm::seekTo)
+                    }
+                }
+            } else {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val side = minOf(maxWidth, maxHeight - 96.dp).coerceAtLeast(120.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (prefs.showCover) Cover(track, side, corner = 12.dp, px = 800)
+                        Spacer(Modifier.height(20.dp))
+                        TitleBlock(track.title, track.artist, track.album, Alignment.CenterHorizontally)
+                    }
+                }
+            }
+
+            SeekBar(play, vm::seekTo)
+
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, stringResource(R.string.reshuffle)) }
+                IconButton(onClick = vm::previous, Modifier.size(56.dp)) {
+                    Icon(Icons.Default.SkipPrevious, stringResource(R.string.previous), Modifier.size(36.dp))
+                }
+                FilledIconButton(onClick = vm::togglePlay, Modifier.size(72.dp)) {
+                    if (play.buffering && play.playWhenReady) {
+                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    } else if (play.playWhenReady) {
+                        Icon(Icons.Default.Pause, stringResource(R.string.pause), Modifier.size(40.dp))
+                    } else {
+                        Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(40.dp))
+                    }
+                }
+                IconButton(onClick = vm::next, Modifier.size(56.dp)) {
+                    Icon(Icons.Default.SkipNext, stringResource(R.string.next), Modifier.size(36.dp))
+                }
+                IconButton(onClick = { lyricsMode = !lyricsMode }) {
+                    Icon(
+                        if (lyricsMode) Icons.Filled.Lyrics else Icons.Outlined.Lyrics,
+                        stringResource(R.string.lyrics),
+                        tint = if (lyricsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitleBlock(title: String, artist: String, album: String, align: Alignment.Horizontal) {
+    val textAlign = if (align == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start
+    Column(horizontalAlignment = align) {
+        Text(
+            title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
+        )
+        Text(artist, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = textAlign)
+        if (album.isNotEmpty()) Text(
+            album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
+        )
+    }
+}
+
+@Composable
+private fun SeekBar(play: PlayState, onSeek: (Long) -> Unit) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val duration = play.durationMs.coerceAtLeast(1)
+    val value = dragging ?: (play.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxWidth()) {
+        Slider(
+            value = value,
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                dragging?.let { onSeek((it * duration).toLong()) }
+                dragging = null
+            },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val pos = dragging?.let { (it * duration).toLong() } ?: play.positionMs
+            Text(formatDuration(pos), style = MaterialTheme.typography.bodySmall)
+            Text(formatDuration(play.durationMs), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** Synchronisierte Zeilen: aktuelle hervorgehoben und mittig; Tipp springt hin. */
+@Composable
+private fun LyricsView(lines: List<LyricLine>, positionMs: Long, onSeek: (Long) -> Unit) {
+    val synced = lines.any { it.startMs != null }
+    val current = if (synced) lines.indexOfLast { it.startMs != null && it.startMs <= positionMs + 300 } else -1
+    val state = rememberLazyListState()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val offset = with(density) { -(maxHeight / 3).roundToPx() }
+        LaunchedEffect(current) {
+            if (current >= 0) state.animateScrollToItem(current, offset)
+        }
+        LazyColumn(
+            state = state,
+            contentPadding = PaddingValues(vertical = maxHeight / 3),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(lines) { i, line ->
+                val active = i == current
+                val color by animateColorAsState(
+                    when {
+                        !synced -> MaterialTheme.colorScheme.onSurface
+                        active -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    },
+                    label = "lyric",
+                )
+                Text(
+                    line.text.ifEmpty { "♪" },
+                    color = color,
+                    style = if (synced) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .let { m -> line.startMs?.let { s -> m.clickable { onSeek(s) } } ?: m }
+                        .padding(vertical = if (synced) 8.dp else 2.dp),
+                )
+            }
+        }
+    }
+}

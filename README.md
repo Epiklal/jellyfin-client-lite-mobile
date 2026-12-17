@@ -1,0 +1,92 @@
+# Jellyfin Client Lite for Android
+
+The phone version of [jellyfin-client-lite](https://github.com/Epiklal/jellyfin-client-lite):
+a small music player for Jellyfin. You open it, it shuffles your whole music
+library, and that's pretty much it. You can also download music and keep
+listening when the server is out of reach.
+
+It's a native Android app (Kotlin, Jetpack Compose, Media3/ExoPlayer). Streams
+go out untouched, with no transcoding, so the server has very little to do.
+
+> The interface comes in English and German. It follows your system language.
+> On Android 13 and later you can pick a language just for this app under
+> Settings → Apps → Jellyfin Client Lite → Language.
+
+## What it does
+
+- shuffles your entire library and reshuffles when it reaches the end. A
+  sorted order (artist, album, track) is available as well. The shuffle spreads
+  artists out, so you don't get five songs from the same one in a row.
+- plays in the background, with controls in the notification, on the lock
+  screen, and from headset or Bluetooth buttons. Unplugging headphones pauses
+  playback.
+- remembers your library, so after the first run it starts right away and only
+  reloads when something changed on the server
+- synced lyrics that follow along with the song; tap a line to jump there.
+  Plain lyrics are shown too.
+- search across title, artist and album; every word has to match
+- "show album" for any track, even when several albums share one folder
+- downloads: single tracks, whole albums, or every result of a search. Cover
+  and lyrics are saved alongside. By default this only happens on Wi-Fi.
+- offline mode: if the server can't be reached, the app plays your downloads
+  instead. That also works mid-song with the app closed, and the full library
+  comes back on its own once the network returns.
+- tells your server what's playing, like the official apps do: it shows up
+  under active devices in the dashboard, and play counts and "recently played"
+  stay up to date. You can turn this off.
+- logs in with Quick Connect (confirm a code in another Jellyfin app) or with
+  username and password. The password is never stored, only the access token.
+
+## Install
+
+There are no release builds yet, so build it yourself (see below) and install
+the APK with `adb install`, or copy it to the phone and open it there.
+
+Requires Android 8.0 (API 26) or later.
+
+## First start
+
+1. Enter your server address, e.g. `192.168.1.10:8096`. `http://` is added if
+   you leave it out.
+2. Log in with Quick Connect or your username and password.
+3. The library loads (a few seconds for a few thousand tracks), and playback
+   starts if "Start playing right away" is on.
+
+Plain `http://` is allowed because most home servers don't use TLS. The app
+warns you if you use it for an address that looks like it's on the internet,
+since the password would travel unencrypted. A LAN address, `.local`, or a
+Tailscale address is fine.
+
+## Building
+
+You need JDK 17 or later and the Android SDK (platform 35). Android Studio
+brings both, or point `local.properties` at an SDK you already have:
+
+```
+sdk.dir=/home/you/Android/Sdk
+```
+
+Then:
+
+```bash
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest    # unit tests (shuffle, sorting, albums, search)
+```
+
+A release build (`./gradlew assembleRelease`) needs your own signing key.
+
+## How it's put together
+
+| Part | What it does |
+| --- | --- |
+| `data/JellyfinApi.kt` | Jellyfin REST calls (login, Quick Connect, library, lyrics, playback reports). The token goes in a header, never in URLs. |
+| `data/Library.kt` | Library cache with change detection, plus the offline fallback |
+| `data/Track.kt` | Shuffle, sorting, album grouping and search (ported from the desktop version) |
+| `playback/PlaybackService.kt` | Media3 `MediaSessionService`: background playback, notification, reshuffle at the end, error handling |
+| `playback/Reporter.kt` | Reports start, progress, pause and stop to the server |
+| `download/` | WorkManager downloads, at most two at a time, retried when they fail |
+| `ui/` | Compose screens: setup, library, now playing, settings |
+
+## License
+
+Apache License 2.0, same as the desktop version. See [LICENSE](LICENSE).

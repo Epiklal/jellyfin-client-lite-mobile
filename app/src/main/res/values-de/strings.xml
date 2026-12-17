@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Mit Jellyfin verbinden</string>
+    <string name="setup_server_hint">Server-Adresse</string>
+    <string name="setup_server_example">z. B. http://192.168.1.10:8096</string>
+    <string name="setup_check">Weiter</string>
+    <string name="setup_found">Gefunden: %1$s (Jellyfin %2$s)</string>
+    <string name="setup_http_warning">Diese Adresse ist unverschlüsseltes http:// und sieht nach Internet aus. Anmeldung und Musik gingen unverschlüsselt übers Netz.</string>
+    <string name="setup_quick_connect">Quick Connect (empfohlen)</string>
+    <string name="setup_quick_connect_info">Öffne Jellyfin dort, wo du schon angemeldet bist, Benutzermenü → Quick Connect, und gib diesen Code ein:</string>
+    <string name="setup_quick_connect_waiting">Warte auf Bestätigung…</string>
+    <string name="setup_password_login">Mit Benutzername und Passwort anmelden</string>
+    <string name="setup_username">Benutzername</string>
+    <string name="setup_password">Passwort</string>
+    <string name="setup_login">Anmelden</string>
+    <string name="setup_password_note">Das Passwort wird nur zum Anmelden benutzt und nicht gespeichert.</string>
+    <string name="setup_back">Anderer Server</string>
+    <string name="cancel">Abbrechen</string>
+
+    <string name="error_unreachable">Server nicht erreichbar: %1$s</string>
+    <string name="error_not_jellyfin">Das sieht nicht nach einem Jellyfin-Server aus.</string>
+    <string name="error_wrong_password">Anmeldung fehlgeschlagen: Benutzername oder Passwort falsch.</string>
+    <string name="error_quick_connect_disabled">Quick Connect ist auf diesem Server nicht aktiviert.</string>
+    <string name="error_token_expired">Die gespeicherte Anmeldung ist abgelaufen oder wurde widerrufen. Bitte neu anmelden.</string>
+    <string name="error_offline_no_downloads">Server nicht erreichbar und noch nichts heruntergeladen.</string>
+    <string name="error_playback">Wiedergabe nach mehreren Fehlern angehalten (%1$s). Ist der Server erreichbar?</string>
+
+    <string name="loading_library">Lade Bibliothek…</string>
+    <string name="loading_library_count">Lade Bibliothek… %1$d / %2$d</string>
+    <string name="library_tracks">%1$d Titel</string>
+    <string name="offline_banner">Offline – nur heruntergeladene Musik</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="empty_library">Keine Musik gefunden.</string>
+    <string name="empty_downloads">Noch nichts heruntergeladen. Über das Menü an einem Titel oder Album kannst du Musik herunterladen.</string>
+    <string name="search">Suche</string>
+    <string name="search_hint">Titel, Interpret oder Album</string>
+    <string name="search_no_results">Keine Treffer</string>
+    <string name="close">Schließen</string>
+    <string name="reshuffle">Neu mischen</string>
+    <string name="settings">Einstellungen</string>
+    <string name="downloads">Downloads</string>
+    <string name="whole_library">Ganze Bibliothek</string>
+    <string name="album">Album</string>
+    <string name="album_of">Album: %1$s</string>
+    <string name="results_for">Treffer für „%1$s“</string>
+    <string name="unknown_album">(kein Album)</string>
+
+    <string name="show_album">Album anzeigen</string>
+    <string name="download">Herunterladen</string>
+    <string name="download_album">Album herunterladen</string>
+    <string name="download_results">Alle Treffer herunterladen</string>
+    <string name="delete_download">Download entfernen</string>
+    <string name="downloading">Lade %1$d Titel herunter…</string>
+    <string name="download_queued">%1$d Titel werden heruntergeladen</string>
+    <string name="download_waiting_wifi">Wartet auf WLAN (siehe Einstellungen)</string>
+    <string name="cancel_downloads">Downloads abbrechen</string>
+    <string name="downloads_failed">%1$d Downloads fehlgeschlagen</string>
+
+    <string name="play">Abspielen</string>
+    <string name="pause">Pause</string>
+    <string name="next">Nächster Titel</string>
+    <string name="previous">Vorheriger Titel</string>
+    <string name="now_playing">Läuft gerade</string>
+    <string name="lyrics">Songtext</string>
+    <string name="no_lyrics">Zu diesem Titel hat der Server keinen Songtext.</string>
+    <string name="cover">Cover</string>
+    <string name="nothing_playing">Tippe auf einen Titel zum Abspielen</string>
+
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_autoplay">Sofort abspielen</string>
+    <string name="settings_start_mode">Reihenfolge beim Start</string>
+    <string name="settings_shuffle">Gemischt</string>
+    <string name="settings_sorted">Sortiert (Interpret, Album, Titel)</string>
+    <string name="settings_show_cover">Cover anzeigen</string>
+    <string name="settings_show_lyrics">Songtext anzeigen</string>
+    <string name="settings_report">Wiedergabe an Jellyfin melden</string>
+    <string name="settings_report_summary">Erscheint unter aktiven Geräten, Wiedergabezahlen und „Zuletzt gespielt“ bleiben aktuell.</string>
+    <string name="settings_downloads">Downloads</string>
+    <string name="settings_wifi_only">Nur im WLAN herunterladen</string>
+    <string name="settings_storage">%1$d Titel, %2$s</string>
+    <string name="settings_delete_all">Alle Downloads entfernen</string>
+    <string name="settings_delete_all_confirm">Alle %1$d heruntergeladenen Titel vom Handy entfernen? Die Musik auf dem Server bleibt unberührt.</string>
+    <string name="settings_account">Konto</string>
+    <string name="settings_logged_in">%1$s auf %2$s</string>
+    <string name="settings_logout">Abmelden</string>
+    <string name="settings_logout_summary">Meldet die App beim Server ab. Downloads bleiben.</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_language_summary">Folgt der Systemsprache. Ab Android 13: Einstellungen → Apps → %1$s → Sprache.</string>
+    <string name="settings_reload">Bibliothek neu vom Server laden</string>
+    <string name="settings_about">Version %1$s</string>
+    <string name="delete">Entfernen</string>
+    <string name="back">Zurück</string>
+    <string name="more">Mehr</string>
+</resources>
