@@ -82,6 +82,15 @@
     <string name="settings_show_lyrics">Show lyrics</string>
     <string name="settings_report">Report playback to Jellyfin</string>
     <string name="settings_report_summary">Shows up under active devices, keeps play counts and \"recently played\" up to date.</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">Same as system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_pure_black">Pure black</string>
+    <string name="settings_pure_black_summary">Black background in the dark theme. Saves battery on OLED screens.</string>
+    <string name="settings_dynamic_color">System colors</string>
+    <string name="settings_dynamic_color_summary">Colors from your wallpaper (Material You). Off: the app\'s red.</string>
     <string name="settings_downloads">Downloads</string>
     <string name="settings_wifi_only">Download only on Wi-Fi</string>
     <string name="settings_storage">%1$d tracks, %2$s</string>

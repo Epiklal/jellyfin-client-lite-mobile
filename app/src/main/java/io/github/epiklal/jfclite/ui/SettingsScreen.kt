@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import io.github.epiklal.jfclite.R
 import io.github.epiklal.jfclite.data.LibraryStatus
 import io.github.epiklal.jfclite.data.Prefs
 import io.github.epiklal.jfclite.data.StartMode
+import io.github.epiklal.jfclite.data.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,23 +77,43 @@ fun SettingsScreen(vm: PlayerViewModel) {
                 style = MaterialTheme.typography.bodyLarge,
             )
             for ((mode, label) in listOf(StartMode.SHUFFLE to R.string.settings_shuffle, StartMode.SORTED to R.string.settings_sorted)) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .selectable(prefs.startMode == mode) { set { it.copy(startMode = mode) } }
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = prefs.startMode == mode, onClick = { set { it.copy(startMode = mode) } })
-                    Text(stringResource(label))
-                }
+                RadioRow(stringResource(label), prefs.startMode == mode) { set { it.copy(startMode = mode) } }
             }
-            SwitchRow(stringResource(R.string.settings_show_cover), null, prefs.showCover) { v -> set { it.copy(showCover = v) } }
-            SwitchRow(stringResource(R.string.settings_show_lyrics), null, prefs.showLyrics) { v -> set { it.copy(showLyrics = v) } }
             SwitchRow(
                 stringResource(R.string.settings_report),
                 stringResource(R.string.settings_report_summary),
                 prefs.reportPlayback,
             ) { v -> set { it.copy(reportPlayback = v) } }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Header(stringResource(R.string.settings_appearance))
+            Text(
+                stringResource(R.string.settings_theme),
+                Modifier.padding(start = 16.dp, top = 8.dp),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            for ((mode, label) in listOf(
+                ThemeMode.SYSTEM to R.string.theme_system,
+                ThemeMode.LIGHT to R.string.theme_light,
+                ThemeMode.DARK to R.string.theme_dark,
+            )) {
+                RadioRow(stringResource(label), prefs.themeMode == mode) { set { it.copy(themeMode = mode) } }
+            }
+            SwitchRow(
+                stringResource(R.string.settings_pure_black),
+                stringResource(R.string.settings_pure_black_summary),
+                prefs.pureBlack,
+                enabled = prefs.isDark(),
+            ) { v -> set { it.copy(pureBlack = v) } }
+            if (dynamicColorAvailable) {
+                SwitchRow(
+                    stringResource(R.string.settings_dynamic_color),
+                    stringResource(R.string.settings_dynamic_color_summary),
+                    prefs.dynamicColor,
+                ) { v -> set { it.copy(dynamicColor = v) } }
+            }
+            SwitchRow(stringResource(R.string.settings_show_cover), null, prefs.showCover) { v -> set { it.copy(showCover = v) } }
+            SwitchRow(stringResource(R.string.settings_show_lyrics), null, prefs.showLyrics) { v -> set { it.copy(showLyrics = v) } }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Header(stringResource(R.string.settings_downloads))
@@ -157,16 +179,36 @@ private fun Header(text: String) {
 }
 
 @Composable
-private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(
+    title: String,
+    summary: String?,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth()
+            .clickable(enabled = enabled) { onChange(!checked) }
+            .alpha(if (enabled) 1f else 0.38f)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(label)
     }
 }
 

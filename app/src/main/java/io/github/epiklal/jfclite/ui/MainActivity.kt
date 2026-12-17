@@ -1,24 +1,18 @@
 package io.github.epiklal.jfclite.ui
 
-import android.os.Build
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import io.github.epiklal.jfclite.Graph
 
 class MainActivity : ComponentActivity() {
@@ -28,7 +22,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AppTheme {
+            val prefs by Graph.settings.prefs.collectAsState()
+            val dark = prefs.isDark()
+            // Symbole der Statusleiste passend zum App-Design, nicht nur zum System
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                )
+                onDispose {}
+            }
+            AppTheme(prefs, dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     val login by Graph.settings.login.collectAsState()
                     if (login == null) {
@@ -53,16 +57,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val Red = Color(0xFFE63946)
-
-@Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val ctx = LocalContext.current
-    val scheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        dark -> darkColorScheme(primary = Red, secondary = Red, background = Color(0xFF111318), surface = Color(0xFF111318))
-        else -> lightColorScheme(primary = Color(0xFFC1121F), secondary = Color(0xFFC1121F))
-    }
-    MaterialTheme(colorScheme = scheme, content = content)
-}
+// Wie androidx.activity sie für die Navigationsleiste ohne Gesten nimmt
+private val LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)

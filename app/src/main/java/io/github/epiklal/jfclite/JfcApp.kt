@@ -1,10 +1,12 @@
 package io.github.epiklal.jfclite
 
 import android.app.Application
+import android.app.UiModeManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.Build
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.work.Configuration
@@ -14,6 +16,7 @@ import io.github.epiklal.jfclite.data.JellyfinApi
 import io.github.epiklal.jfclite.data.Library
 import io.github.epiklal.jfclite.data.Settings
 import io.github.epiklal.jfclite.data.StartMode
+import io.github.epiklal.jfclite.data.ThemeMode
 import io.github.epiklal.jfclite.data.Track
 import io.github.epiklal.jfclite.data.shuffled
 import io.github.epiklal.jfclite.data.sortedTracks
@@ -24,6 +27,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.Executors
@@ -33,6 +38,28 @@ class JfcApp : Application(), Configuration.Provider, ImageLoaderFactory {
         super.onCreate()
         Graph.init(this)
         watchNetwork()
+        followThemeSetting()
+    }
+
+    /**
+     * Ab Android 12 auch dem System sagen, ob die App hell oder dunkel ist: dann passen
+     * Startfenster und Systemdialoge dazu. Die Activity zeichnet sich dabei nur neu
+     * (configChanges="uiMode"), sie wird nicht neu erzeugt.
+     */
+    private fun followThemeSetting() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val ui = getSystemService(UiModeManager::class.java) ?: return
+        Graph.scope.launch {
+            Graph.settings.prefs.map { it.themeMode }.distinctUntilChanged().collect { mode ->
+                ui.setApplicationNightMode(
+                    when (mode) {
+                        ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+                        ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                        ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+                    },
+                )
+            }
+        }
     }
 
     /** Netz wieder da und gerade offline: Server erneut prüfen, dann geht es mit der ganzen Bibliothek weiter. */

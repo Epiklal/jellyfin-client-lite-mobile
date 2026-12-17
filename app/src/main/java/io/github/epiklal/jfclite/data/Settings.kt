@@ -8,6 +8,8 @@ import java.util.UUID
 
 enum class StartMode { SHUFFLE, SORTED }
 
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 data class Prefs(
     val autoplay: Boolean = true,
     val startMode: StartMode = StartMode.SHUFFLE,
@@ -15,6 +17,9 @@ data class Prefs(
     val showLyrics: Boolean = true,
     val reportPlayback: Boolean = true,
     val downloadOnWifiOnly: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val pureBlack: Boolean = false,
+    val dynamicColor: Boolean = true,
 )
 
 data class Login(val serverUrl: String, val userId: String, val token: String, val userName: String)
@@ -41,6 +46,13 @@ class Settings(context: Context) {
         showLyrics = sp.getBoolean("show_lyrics", true),
         reportPlayback = sp.getBoolean("report_playback", true),
         downloadOnWifiOnly = sp.getBoolean("download_wifi_only", true),
+        themeMode = when (sp.getString("theme", "system")) {
+            "light" -> ThemeMode.LIGHT
+            "dark" -> ThemeMode.DARK
+            else -> ThemeMode.SYSTEM
+        },
+        pureBlack = sp.getBoolean("pure_black", false),
+        dynamicColor = sp.getBoolean("dynamic_color", true),
     )
 
     private fun readLogin(): Login? {
@@ -59,6 +71,9 @@ class Settings(context: Context) {
             .putBoolean("show_lyrics", p.showLyrics)
             .putBoolean("report_playback", p.reportPlayback)
             .putBoolean("download_wifi_only", p.downloadOnWifiOnly)
+            .putString("theme", p.themeMode.name.lowercase())
+            .putBoolean("pure_black", p.pureBlack)
+            .putBoolean("dynamic_color", p.dynamicColor)
             .apply()
         _prefs.value = p
     }

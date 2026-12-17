@@ -34,6 +34,9 @@ go out untouched, with no transcoding, so the server has very little to do.
 - tells your server what's playing, like the official apps do: it shows up
   under active devices in the dashboard, and play counts and "recently played"
   stay up to date. You can turn this off.
+- light and dark theme, following the system or set by hand, with an optional
+  pure black background for OLED screens. On Android 12 and later it can take
+  its colors from your wallpaper (Material You) or keep the app's red.
 - logs in with Quick Connect (confirm a code in another Jellyfin app) or with
   username and password. The password is never stored, only the access token.
 

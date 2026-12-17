@@ -75,6 +75,15 @@
     <string name="settings_show_lyrics">Songtext anzeigen</string>
     <string name="settings_report">Wiedergabe an Jellyfin melden</string>
     <string name="settings_report_summary">Erscheint unter aktiven Geräten, Wiedergabezahlen und „Zuletzt gespielt“ bleiben aktuell.</string>
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_theme">Design</string>
+    <string name="theme_system">Wie das System</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="settings_pure_black">Tiefes Schwarz</string>
+    <string name="settings_pure_black_summary">Schwarzer Hintergrund im dunklen Design. Spart auf OLED-Displays Akku.</string>
+    <string name="settings_dynamic_color">Systemfarben</string>
+    <string name="settings_dynamic_color_summary">Farben passend zum Hintergrundbild (Material You). Aus: das Rot der App.</string>
     <string name="settings_downloads">Downloads</string>
     <string name="settings_wifi_only">Nur im WLAN herunterladen</string>
     <string name="settings_storage">%1$d Titel, %2$s</string>
