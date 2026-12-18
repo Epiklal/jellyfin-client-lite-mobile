@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,7 +114,9 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
         },
     ) { padding ->
         BoxWithConstraints(
-            Modifier.padding(padding).fillMaxSize().navigationBarsPadding().displayCutoutPadding(),
+            // Aussparung nur seitlich (quer): oben hält die Titelleiste schon Abstand, sonst doppelt
+            Modifier.padding(padding).fillMaxSize().navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         ) {
             val width = maxWidth
             val height = maxHeight
