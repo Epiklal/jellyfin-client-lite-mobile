@@ -74,12 +74,14 @@ class DownloadWorker(context: Context, params: WorkerParameters) : Worker(contex
         return try {
             fetch(Graph.api.streamUrl(id), store.partFile(id))
             if (track.coverId.isNotEmpty() && !store.coverFile(track.coverId).exists()) {
+                val tmp = java.io.File(store.coverFile(track.coverId).path + ".part")
                 try {
-                    val tmp = java.io.File(store.coverFile(track.coverId).path + ".part")
                     fetch(Graph.api.coverUrl(track.coverId, 600), tmp)
                     tmp.renameTo(store.coverFile(track.coverId))
-                } catch (e: HttpException) {
-                    // kein Cover - auch gut
+                } catch (e: IOException) {
+                    // Kein Cover oder Abbruch dabei: das Lied ist trotzdem fertig, nicht deswegen neu laden
+                    tmp.delete()
+                    if (isStopped) throw e
                 }
             }
             try {
