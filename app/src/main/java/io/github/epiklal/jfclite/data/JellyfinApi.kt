@@ -2,6 +2,7 @@ package io.github.epiklal.jfclite.data
 
 import android.os.Build
 import io.github.epiklal.jfclite.BuildConfig
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +19,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class HttpException(val code: Int, message: String) : IOException(message)
+
+/**
+ * Antwort ist kein JSON, das wir lesen können: Anmeldeseite eines Hotel-WLANs, Fehlerseite
+ * eines Proxys. Für die App wie ein Netzwerkfehler (offline weiter), nicht wie ein Absturz.
+ */
+class BadResponseException(cause: Throwable) : IOException("unexpected answer from server", cause)
 
 /** Anmeldung/Server-Fehler mit einer Meldung, die man so anzeigen kann. */
 class ApiError(val kind: Kind) : Exception(kind.name) {
@@ -119,7 +126,13 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
         }
 
     private inline fun <reified T> get(url: HttpUrl, client: OkHttpClient = http): T =
-        call(request(url).get().build(), client) { json.decodeFromString<T>(it.body!!.string()) }
+        call(request(url).get().build(), client) { decode<T>(it.body!!.string()) }
+
+    private inline fun <reified T> decode(text: String): T = try {
+        json.decodeFromString<T>(text)
+    } catch (e: SerializationException) {
+        throw BadResponseException(e)
+    }
 
     private fun post(path: String, payload: JsonObject?, timeoutClient: OkHttpClient = http): String {
         val body = (payload?.toString() ?: "").toRequestBody(jsonType)
@@ -132,7 +145,7 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
     fun serverInfo(): ServerInfo {
         val info = try {
             get<ServerInfo>(url("/System/Info/Public"))
-        } catch (e: kotlinx.serialization.SerializationException) {
+        } catch (e: BadResponseException) {
             throw ApiError(ApiError.Kind.NOT_JELLYFIN)
         }
         if (info.Id.isEmpty()) throw ApiError(ApiError.Kind.NOT_JELLYFIN)
@@ -148,14 +161,14 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
             if (e.code == 401) throw ApiError(ApiError.Kind.WRONG_PASSWORD)
             throw e
         }
-        return useAuth(json.decodeFromString<AuthResult>(text))
+        return useAuth(decode<AuthResult>(text))
     }
 
     /** (Code zum Eingeben in Jellyfin, Geheimnis) */
     fun quickConnectStart(): Pair<String, String> {
         token = null
         val qc = try {
-            json.decodeFromString<QuickConnect>(post("/QuickConnect/Initiate", null))
+            decode<QuickConnect>(post("/QuickConnect/Initiate", null))
         } catch (e: HttpException) {
             if (e.code in listOf(400, 401, 403)) throw ApiError(ApiError.Kind.QUICK_CONNECT_DISABLED)
             throw e
@@ -168,7 +181,7 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
 
     fun quickConnectLogin(secret: String): Login {
         val payload = buildJsonObject { put("Secret", secret) }
-        return useAuth(json.decodeFromString<AuthResult>(post("/Users/AuthenticateWithQuickConnect", payload)))
+        return useAuth(decode<AuthResult>(post("/Users/AuthenticateWithQuickConnect", payload)))
     }
 
     private fun useAuth(auth: AuthResult): Login {
