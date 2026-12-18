@@ -2,6 +2,7 @@ package io.github.epiklal.jfclite.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -41,6 +42,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var reporter: Reporter
     private var errorsInRow = 0
+    private var lastReloadAt = -RELOAD_COOLDOWN_MS
 
     override fun onCreate() {
         super.onCreate()
@@ -132,11 +134,22 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPlayerError(error: PlaybackException) {
             val http = error.cause as? HttpDataSource.InvalidResponseCodeException
-            if (http?.responseCode == 404 && !Graph.library.isOffline) {
-                // Server hat die Bibliothek neu eingelesen, die IDs aus dem Cache gibt es nicht mehr
+            val now = SystemClock.elapsedRealtime()
+            if (http?.responseCode == 404 && !Graph.library.isOffline && now - lastReloadAt > RELOAD_COOLDOWN_MS) {
+                // Vielleicht hat der Server die Bibliothek neu eingelesen und die IDs aus dem Cache
+                // gibt es nicht mehr. Höchstens einmal pro Minute nachsehen: liefert der Server
+                // gar keine Dateien (Musik-Laufwerk weg), wäre das sonst eine Endlosschleife
+                // aus Bibliothek laden, mischen, 404.
+                lastReloadAt = now
+                val failedId = player.currentMediaItem?.mediaId
                 Graph.scope.launch {
                     Graph.library.reload()
-                    restartWithFreshShuffle(play = true)
+                    if (failedId != null && Graph.library.find(failedId) != null) {
+                        // ID gibt es noch, nur die Datei nicht: wie jeder andere Fehler zählen
+                        skipAfterError(error)
+                    } else {
+                        restartWithFreshShuffle(play = true)
+                    }
                 }
                 return
             }
@@ -195,5 +208,6 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         const val MAX_ERRORS_IN_ROW = 5
+        const val RELOAD_COOLDOWN_MS = 60_000L
     }
 }
