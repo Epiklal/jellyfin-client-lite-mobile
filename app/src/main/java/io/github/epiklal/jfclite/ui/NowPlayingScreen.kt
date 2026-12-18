@@ -80,6 +80,7 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
     val pending by vm.pendingDownloads.collectAsState()
     val track = play.track
     var lyricsMode by rememberSaveable { mutableStateOf(prefs.showLyrics) }
+    val swipe = rememberSwipeState()
 
     // Sehr niedrige Bildschirme (kleines Handy quer): schmalere Titelleiste, damit die Knöpfe passen
     val shortScreen = LocalConfiguration.current.screenHeightDp < 360
@@ -130,7 +131,7 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                             Modifier.weight(if (compact) 0.5f else 0.45f).fillMaxHeight().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.trackSwipe(swipe, vm, closable = false), verticalAlignment = Alignment.CenterVertically) {
                                 if (prefs.showCover) {
                                     Cover(track, if (compact) 56.dp else 96.dp, corner = 8.dp, px = 300)
                                     Spacer(Modifier.width(16.dp))
@@ -142,17 +143,25 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                             Controls(play, vm, lyricsMode, compact) { lyricsMode = !lyricsMode }
                         }
                         Spacer(Modifier.width(24.dp))
-                        Box(Modifier.weight(if (compact) 0.5f else 0.55f).fillMaxHeight()) { LyricsPane(lyrics, play, vm::seekTo) }
+                        Box(Modifier.weight(if (compact) 0.5f else 0.55f).fillMaxHeight().trackSwipe(swipe, vm, closable = true)) {
+                            LyricsPane(lyrics, play, vm::seekTo)
+                        }
                     } else {
                         if (prefs.showCover) {
-                            Cover(track, (height - 16.dp).coerceIn(120.dp, width * 0.45f), corner = 12.dp, px = 800)
+                            Box(Modifier.trackSwipe(swipe, vm, closable = true)) {
+                                Cover(track, (height - 16.dp).coerceIn(120.dp, width * 0.45f), corner = 12.dp, px = 800)
+                            }
                             Spacer(Modifier.width(32.dp))
                         }
                         Column(
                             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            TitleBlock(track.title, track.artist, if (compact) "" else track.album, Alignment.Start, titleLines = if (compact) 1 else 2)
+                            TitleBlock(
+                                track.title, track.artist, if (compact) "" else track.album, Alignment.Start,
+                                titleLines = if (compact) 1 else 2,
+                                modifier = Modifier.fillMaxWidth().trackSwipe(swipe, vm, closable = false),
+                            )
                             Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
                             SeekBar(play, vm::seekTo)
                             Controls(play, vm, lyricsMode, compact) { lyricsMode = !lyricsMode }
@@ -161,16 +170,22 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                 }
                 else -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (lyricsMode) {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth().trackSwipe(swipe, vm, closable = true).padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             if (prefs.showCover) {
                                 Cover(track, 64.dp, px = 200)
                                 Spacer(Modifier.width(16.dp))
                             }
                             TitleBlock(track.title, track.artist, track.album, Alignment.Start)
                         }
-                        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(lyrics, play, vm::seekTo) }
+                        Box(Modifier.weight(1f).fillMaxWidth().trackSwipe(swipe, vm, closable = true)) { LyricsPane(lyrics, play, vm::seekTo) }
                     } else {
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        BoxWithConstraints(
+                            Modifier.weight(1f).fillMaxWidth().trackSwipe(swipe, vm, closable = true),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             val side = minOf(maxWidth, maxHeight - 96.dp).coerceAtLeast(120.dp)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (prefs.showCover) Cover(track, side, corner = 12.dp, px = 800)
@@ -186,6 +201,20 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
         }
     }
 }
+
+/**
+ * Fläche, auf der Wischen nach links/rechts den Titel wechselt. Mit [closable] schließt
+ * Wischen nach unten den Bildschirm; nicht in scrollbaren Spalten, dort gehört die
+ * senkrechte Bewegung dem Scrollen.
+ */
+@Composable
+private fun Modifier.trackSwipe(swipe: SwipeState, vm: PlayerViewModel, closable: Boolean): Modifier =
+    swipeGestures(
+        swipe,
+        onNext = vm::next,
+        onPrevious = vm::previousTrack,
+        onSwipeDown = if (closable) ({ vm.open(Screen.MAIN) }) else null,
+    ).swipeOffset(swipe, vertical = closable)
 
 @Composable
 private fun BoxScope.LyricsPane(lyrics: List<LyricLine>?, play: PlayState, onSeek: (Long) -> Unit) {
@@ -244,9 +273,16 @@ private fun Controls(
 }
 
 @Composable
-private fun TitleBlock(title: String, artist: String, album: String, align: Alignment.Horizontal, titleLines: Int = 2) {
+private fun TitleBlock(
+    title: String,
+    artist: String,
+    album: String,
+    align: Alignment.Horizontal,
+    titleLines: Int = 2,
+    modifier: Modifier = Modifier,
+) {
     val textAlign = if (align == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start
-    Column(horizontalAlignment = align) {
+    Column(modifier, horizontalAlignment = align) {
         Text(
             title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             maxLines = titleLines, overflow = TextOverflow.Ellipsis, textAlign = textAlign,

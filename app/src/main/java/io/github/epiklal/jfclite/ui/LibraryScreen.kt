@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -434,6 +435,7 @@ private fun TrackRow(
 @Composable
 private fun MiniPlayer(play: PlayState, showCover: Boolean, vm: PlayerViewModel) {
     val track = play.track ?: return
+    val swipe = rememberSwipeState()
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider()
@@ -443,20 +445,33 @@ private fun MiniPlayer(play: PlayState, showCover: Boolean, vm: PlayerViewModel)
                 drawStopIndicator = {},
                 gapSize = 0.dp,
             )
+            // Wischen: links/rechts = nächster/vorheriger Titel, nach oben = "Läuft gerade"
             Row(
-                Modifier.fillMaxWidth().clickable { vm.open(Screen.NOW_PLAYING) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .swipeGestures(
+                        swipe,
+                        onNext = vm::next,
+                        onPrevious = vm::previousTrack,
+                        onSwipeUp = { vm.open(Screen.NOW_PLAYING) },
+                    )
+                    .clickable { vm.open(Screen.NOW_PLAYING) }
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showCover) {
-                    Cover(track, 44.dp)
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // Nur Cover und Titel rutschen mit, abgeschnitten an ihrem Rand statt über die Knöpfe
+                Row(Modifier.weight(1f).clipToBounds().swipeOffset(swipe), verticalAlignment = Alignment.CenterVertically) {
+                    if (showCover) {
+                        Cover(track, 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 IconButton(onClick = vm::togglePlay) {
                     if (play.playWhenReady) Icon(Icons.Default.Pause, stringResource(R.string.pause))

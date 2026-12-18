@@ -20,6 +20,12 @@ go out untouched, with no transcoding, so the server has very little to do.
 - plays in the background, with controls in the notification, on the lock
   screen, and from headset or Bluetooth buttons. Unplugging headphones pauses
   playback.
+- swipe on the cover, title or lyrics in "now playing": left for the next
+  track, right for the previous one, down to close the screen. The bar at the
+  bottom of the track list reacts to left and right as well, and swiping it up
+  opens "now playing". A swipe to the right always goes to the previous track,
+  while the button first jumps back to the start if the song has played for
+  more than three seconds.
 - remembers your library, so after the first run it starts right away and only
   reloads when something changed on the server
 - synced lyrics that follow along with the song; tap a line to jump there.

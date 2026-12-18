@@ -294,6 +294,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun next() = controller?.seekToNext() ?: Unit
     fun previous() = controller?.seekToPrevious() ?: Unit
+
+    /** Wischgeste: immer das Lied davor, nicht erst zurück an den Anfang wie der Knopf. */
+    fun previousTrack() {
+        val c = controller ?: return
+        if (c.hasPreviousMediaItem()) c.seekToPreviousMediaItem() else c.seekTo(0)
+    }
+
     fun seekTo(ms: Long) {
         controller?.seekTo(ms)
         _play.value = _play.value.copy(positionMs = ms)
