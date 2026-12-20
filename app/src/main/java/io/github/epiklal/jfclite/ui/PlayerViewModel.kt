@@ -2,7 +2,9 @@ package io.github.epiklal.jfclite.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.os.SystemClock
 import android.util.LruCache
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
@@ -10,14 +12,21 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import io.github.epiklal.jfclite.Graph
 import io.github.epiklal.jfclite.QueueSource
+import io.github.epiklal.jfclite.R
 import io.github.epiklal.jfclite.data.LibraryStatus
 import io.github.epiklal.jfclite.data.LyricLine
 import io.github.epiklal.jfclite.data.StartMode
 import io.github.epiklal.jfclite.data.Track
 import io.github.epiklal.jfclite.data.albumTracks
+import io.github.epiklal.jfclite.data.shuffled
 import io.github.epiklal.jfclite.data.sortedTracks
 import io.github.epiklal.jfclite.download.Downloader
 import io.github.epiklal.jfclite.playback.PlaybackService
+import io.github.epiklal.jfclite.remote.DeviceList
+import io.github.epiklal.jfclite.remote.MAX_PLAY_IDS
+import io.github.epiklal.jfclite.remote.RemoteSession
+import io.github.epiklal.jfclite.remote.RemoteView
+import io.github.epiklal.jfclite.remote.playWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,6 +34,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
@@ -48,6 +61,8 @@ data class PlayState(
     val buffering: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    /** Gesteuertes Gerät, wenn nicht dieses Handy spielt */
+    val remote: RemoteSession? = null,
 )
 
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -72,8 +87,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val _screen = MutableStateFlow(Screen.MAIN)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
+    /** Wiedergabe auf diesem Handy */
     private val _play = MutableStateFlow(PlayState())
-    val play: StateFlow<PlayState> = _play.asStateFlow()
+    val localPlay: StateFlow<PlayState> = _play.asStateFlow()
+
+    /** Anderes Gerät steuern ("Wiedergabe auf ...") */
+    private val remote = Graph.remote
+    private val _remotePlay = MutableStateFlow<PlayState?>(null)
+    val devices: StateFlow<DeviceList> = remote.devices
+
+    /** Was die Oberfläche zeigt: dieses Handy oder das gesteuerte Gerät */
+    val play: StateFlow<PlayState> = combine(_play, _remotePlay) { local, remote -> remote ?: local }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PlayState())
+
+    private val _devicesOpen = MutableStateFlow(false)
+    val devicesOpen: StateFlow<Boolean> = _devicesOpen.asStateFlow()
 
     /** null = lädt noch */
     private val _lyrics = MutableStateFlow<List<LyricLine>?>(null)
@@ -97,6 +125,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             })
             refresh()
             startLibrary()
+        }
+        // Songtext und Liste folgen dem angezeigten Titel, hier oder auf dem gesteuerten Gerät
+        viewModelScope.launch {
+            play.map { it.track }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect { track ->
+                loadLyrics(track)
+                if (_view.value == ListView.Library) _scrollToCurrent.value++
+            }
+        }
+        viewModelScope.launch {
+            remote.target.collectLatest { view ->
+                if (view == null) {
+                    _remotePlay.value = null
+                    return@collectLatest
+                }
+                // Position zwischen zwei Abfragen selbst weiterzählen
+                while (true) {
+                    _remotePlay.value = view.toPlayState(SystemClock.elapsedRealtime())
+                    if (view.session.paused || view.session.track == null) break
+                    delay(250)
+                }
+            }
+        }
+        viewModelScope.launch {
+            remote.lost.collect { name -> toast(getApplication<Application>().getString(R.string.remote_lost, name)) }
         }
         // Bibliothek neu geladen (geändert auf dem Server, offline/online): Warteschlange anpassen
         viewModelScope.launch {
@@ -167,7 +219,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun refresh() {
         val c = controller ?: return
         val track = c.currentMediaItem?.mediaId?.let { library.find(it) }
-        val old = _play.value
         _play.value = PlayState(
             track = track,
             isPlaying = c.isPlaying,
@@ -176,10 +227,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             positionMs = c.currentPosition,
             durationMs = c.duration.takeIf { it > 0 } ?: track?.durationMs ?: 0,
         )
-        if (track?.id != old.track?.id) {
-            loadLyrics(track)
-            if (_view.value == ListView.Library) _scrollToCurrent.value++
-        }
         if (c.isPlaying && positionJob?.isActive != true) {
             positionJob = viewModelScope.launch {
                 while (isActive) {
@@ -258,6 +305,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tipp auf einen Titel in der Liste: ab hier durch diese Liste spielen. */
     fun playFrom(list: List<Track>, index: Int) {
+        if (remote.isActive) {
+            val (ids, start) = playWindow(list.map { it.id }, index)
+            remote.play(ids, start, list.getOrNull(index))
+            return
+        }
         val c = controller ?: return
         val newSource = when (val v = _view.value) {
             ListView.Library -> if (library.isOffline) QueueSource.Downloads else QueueSource.Library
@@ -283,6 +335,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePlay() {
+        if (remote.isActive) {
+            if (play.value.track != null) {
+                remote.playPause()
+            } else {
+                // Dort läuft nichts: wie hier mit der Bibliothek anfangen
+                val tracks = Graph.order.value.ifEmpty { library.tracks.value }.take(MAX_PLAY_IDS)
+                remote.play(tracks.map { it.id }, 0, tracks.firstOrNull())
+            }
+            return
+        }
         val c = controller ?: return
         if (c.mediaItemCount == 0) {
             setQueue(Graph.order.value.ifEmpty { Graph.newOrder() }, 0, 0, true)
@@ -292,22 +354,41 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (c.playWhenReady) c.pause() else c.play()
     }
 
-    fun next() = controller?.seekToNext() ?: Unit
-    fun previous() = controller?.seekToPrevious() ?: Unit
+    fun next() {
+        if (remote.isActive) remote.next() else controller?.seekToNext()
+    }
+
+    fun previous() {
+        if (remote.isActive) remote.previous() else controller?.seekToPrevious()
+    }
 
     /** Wischgeste: immer das Lied davor, nicht erst zurück an den Anfang wie der Knopf. */
     fun previousTrack() {
+        if (remote.isActive) {
+            remote.previous() // was "zurück" heißt, entscheidet das andere Gerät
+            return
+        }
         val c = controller ?: return
         if (c.hasPreviousMediaItem()) c.seekToPreviousMediaItem() else c.seekTo(0)
     }
 
     fun seekTo(ms: Long) {
+        if (remote.isActive) {
+            remote.seek(ms)
+            return
+        }
         controller?.seekTo(ms)
         _play.value = _play.value.copy(positionMs = ms)
     }
 
     /** Ganze Bibliothek neu mischen, der laufende Titel spielt weiter und kommt zuerst. */
     fun reshuffle() {
+        if (remote.isActive) {
+            // Frisch gemischt auf das andere Gerät; die Reihenfolge hier bleibt
+            val tracks = shuffled(library.tracks.value).take(MAX_PLAY_IDS)
+            remote.play(tracks.map { it.id }, 0, tracks.firstOrNull())
+            return
+        }
         val fresh = Graph.newOrder(forceShuffle = true)
         val list = withCurrentFirst(fresh, keepOrder = false)
         Graph.order.value = list
@@ -341,7 +422,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun showLibrary() {
         _view.value = ListView.Library
         val src = Graph.source.value
-        if (src != QueueSource.Library && !library.isOffline && controller?.mediaItemCount != 0) {
+        if (src != QueueSource.Library && !library.isOffline && controller?.mediaItemCount != 0 && !remote.isActive) {
             Graph.source.value = QueueSource.Library
             replaceAroundCurrent(withCurrentFirst(Graph.order.value.ifEmpty { Graph.newOrder() }, keepOrder = true))
         }
@@ -352,6 +433,77 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(screen: Screen) {
         _screen.value = screen
+    }
+
+    // --- Andere Geräte ----------------------------------------------------
+
+    fun openDevices() {
+        remote.setListOpen(true)
+        _devicesOpen.value = true
+    }
+
+    fun closeDevices() {
+        remote.setListOpen(false)
+        _devicesOpen.value = false
+    }
+
+    /** Ab jetzt steuern Knöpfe und Liste das andere Gerät; hier läuft weiter, was läuft. */
+    fun controlRemote(session: RemoteSession) {
+        remote.select(session)
+        closeDevices()
+    }
+
+    fun controlLocal() {
+        remote.selectLocal()
+        closeDevices()
+    }
+
+    /** Warteschlange und Position von hier auf [session] übertragen, hier anhalten. */
+    fun transferTo(session: RemoteSession) {
+        val c = controller
+        val ids = c?.let { (0 until it.mediaItemCount).map { i -> it.getMediaItemAt(i).mediaId } }.orEmpty()
+        remote.select(session)
+        closeDevices()
+        if (c == null || ids.isEmpty()) return
+        val (window, start) = playWindow(ids, c.currentMediaItemIndex)
+        remote.play(window, start, _play.value.track, startPositionMs = c.currentPosition.takeIf { it > 0 })
+        c.pause()
+    }
+
+    fun setRemoteVolume(percent: Int) = remote.setVolume(percent)
+
+    fun toggleRemoteMute() = remote.toggleMute()
+
+    /** Lautstärketasten beim Steuern eines anderen Geräts; false = normal behandeln */
+    fun remoteVolumeKey(up: Boolean): Boolean {
+        if (!remoteTakesVolumeKeys()) return false
+        remote.volumeStep(up)
+        return true
+    }
+
+    fun remoteTakesVolumeKeys(): Boolean {
+        val s = remote.target.value?.session ?: return false
+        return s.canStepVolume || (s.canSetVolume && s.volume != null)
+    }
+
+    /** Abfragen nur, solange die App zu sehen ist */
+    fun setVisible(visible: Boolean) = remote.setVisible(visible)
+
+    private fun RemoteView.toPlayState(now: Long): PlayState {
+        // Bekannte Titel aus der Bibliothek: dort sind falsche Ordner-Cover schon aussortiert
+        val track = session.track?.let { library.find(it.id) ?: it }
+        return PlayState(
+            track = track,
+            isPlaying = track != null && !session.paused,
+            playWhenReady = track != null && !session.paused,
+            positionMs = positionMs(now),
+            durationMs = track?.durationMs ?: 0,
+            remote = session,
+        )
+    }
+
+    private fun toast(text: String) {
+        Toast.makeText(getApplication(), text, Toast.LENGTH_LONG).show()
     }
 
     // --- Downloads -------------------------------------------------------
@@ -385,6 +537,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // --- Konto -----------------------------------------------------------
 
     fun logout() {
+        remote.selectLocal()
         val c = controller
         c?.stop()
         c?.clearMediaItems()

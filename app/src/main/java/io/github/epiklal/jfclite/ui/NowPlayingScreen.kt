@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
@@ -73,6 +75,8 @@ import io.github.epiklal.jfclite.Graph
 import io.github.epiklal.jfclite.R
 import io.github.epiklal.jfclite.data.LyricLine
 import io.github.epiklal.jfclite.data.formatDuration
+import io.github.epiklal.jfclite.remote.RemoteSession
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,9 +101,28 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                         Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.back))
                     }
                 },
-                title = { Text(stringResource(R.string.now_playing)) },
+                title = {
+                    val remote = play.remote
+                    if (remote == null) {
+                        Text(stringResource(R.string.now_playing))
+                    } else {
+                        // Klar sichtbar, dass die Knöpfe ein anderes Gerät steuern
+                        Column {
+                            Text(stringResource(R.string.now_playing), maxLines = 1)
+                            Text(
+                                stringResource(R.string.playing_on, remote.deviceName),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
                 actions = {
-                    if (track != null) {
+                    if (!Graph.library.isOffline || play.remote != null) DevicesButton(vm, play.remote)
+                    // Auf einem anderen Gerät kann auch ein Film laufen: Album und Download nur für eigene Musik
+                    if (track != null && (play.remote == null || Graph.library.find(track.id) != null)) {
                         IconButton(onClick = { vm.showAlbum(track) }) { Icon(Icons.Default.Album, stringResource(R.string.show_album)) }
                         when {
                             track.id in downloaded -> Icon(Icons.Default.DownloadDone, null, Modifier.padding(12.dp))
@@ -147,6 +170,7 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                             Spacer(Modifier.height(if (compact) 0.dp else 8.dp))
                             SeekBar(play, vm::seekTo)
                             Controls(play, vm, lyricsMode, compact) { lyricsMode = !lyricsMode }
+                            play.remote?.let { RemoteVolume(it, vm) }
                         }
                         Spacer(Modifier.width(24.dp))
                         Box(Modifier.weight(if (compact) 0.5f else 0.55f).fillMaxHeight().trackSwipe(swipe, vm, closable = true)) {
@@ -171,6 +195,7 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                             Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
                             SeekBar(play, vm::seekTo)
                             Controls(play, vm, lyricsMode, compact) { lyricsMode = !lyricsMode }
+                            play.remote?.let { RemoteVolume(it, vm) }
                         }
                     }
                 }
@@ -202,6 +227,7 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                     }
                     SeekBar(play, vm::seekTo)
                     Controls(play, vm, lyricsMode) { lyricsMode = !lyricsMode }
+                    play.remote?.let { RemoteVolume(it, vm) }
                 }
             }
         }
@@ -273,6 +299,41 @@ private fun Controls(
                 if (lyricsMode) Icons.Filled.Lyrics else Icons.Outlined.Lyrics,
                 stringResource(R.string.lyrics),
                 tint = if (lyricsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** Lautstärke des gesteuerten Geräts (die eigene regeln die Tasten am Handy) */
+@Composable
+private fun RemoteVolume(remote: RemoteSession, vm: PlayerViewModel) {
+    if (!remote.canMute && !(remote.canSetVolume && remote.volume != null)) return
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (remote.canMute) {
+            IconButton(onClick = vm::toggleRemoteMute) {
+                if (remote.muted) Icon(Icons.AutoMirrored.Filled.VolumeOff, stringResource(R.string.unmute))
+                else Icon(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.mute))
+            }
+        } else {
+            Icon(Icons.AutoMirrored.Filled.VolumeUp, null, Modifier.padding(12.dp))
+        }
+        val volume = remote.volume
+        if (remote.canSetVolume && volume != null) {
+            Slider(
+                value = dragging ?: (volume / 100f),
+                onValueChange = { dragging = it },
+                onValueChangeFinished = {
+                    dragging?.let { vm.setRemoteVolume((it * 100).roundToInt()) }
+                    dragging = null
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${((dragging ?: (volume / 100f)) * 100).roundToInt()}",
+                Modifier.width(40.dp).padding(start = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.End,
             )
         }
     }

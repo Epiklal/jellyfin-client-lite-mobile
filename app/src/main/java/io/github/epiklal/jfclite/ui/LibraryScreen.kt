@@ -83,6 +83,7 @@ import io.github.epiklal.jfclite.data.LibraryStatus
 import io.github.epiklal.jfclite.data.Track
 import io.github.epiklal.jfclite.data.formatDuration
 import io.github.epiklal.jfclite.data.search
+import io.github.epiklal.jfclite.remote.RemoteSession
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,9 +130,9 @@ fun LibraryScreen(vm: PlayerViewModel) {
     }
 
     Scaffold(
-        topBar = { TopBar(vm, view, list, status, tracks.size) },
+        topBar = { TopBar(vm, view, list, status, tracks.size, play.remote) },
         bottomBar = {
-            if (play.track != null) MiniPlayer(play, prefs.showCover, vm)
+            if (play.track != null || play.remote != null) MiniPlayer(play, prefs.showCover, vm)
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -205,7 +206,14 @@ fun LibraryScreen(vm: PlayerViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TopBar(vm: PlayerViewModel, view: ListView, list: List<Track>, status: LibraryStatus, total: Int) {
+private fun TopBar(
+    vm: PlayerViewModel,
+    view: ListView,
+    list: List<Track>,
+    status: LibraryStatus,
+    total: Int,
+    remote: RemoteSession?,
+) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
         navigationIcon = {
@@ -260,6 +268,7 @@ private fun TopBar(vm: PlayerViewModel, view: ListView, list: List<Track>, statu
             if (view == ListView.Library && status !is LibraryStatus.Offline) {
                 IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, stringResource(R.string.reshuffle)) }
             }
+            if (status !is LibraryStatus.Offline || remote != null) DevicesButton(vm, remote)
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -434,7 +443,8 @@ private fun TrackRow(
 
 @Composable
 private fun MiniPlayer(play: PlayState, showCover: Boolean, vm: PlayerViewModel) {
-    val track = play.track ?: return
+    val track = play.track
+    val remote = play.remote
     val swipe = rememberSwipeState()
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.navigationBarsPadding()) {
@@ -445,6 +455,9 @@ private fun MiniPlayer(play: PlayState, showCover: Boolean, vm: PlayerViewModel)
                 drawStopIndicator = {},
                 gapSize = 0.dp,
             )
+            if (remote != null) {
+                PlayingOnBadge(remote.deviceName, vm::openDevices, Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
             // Wischen: links/rechts = nächster/vorheriger Titel, nach oben = "Läuft gerade"
             Row(
                 Modifier
@@ -456,7 +469,7 @@ private fun MiniPlayer(play: PlayState, showCover: Boolean, vm: PlayerViewModel)
                         onSwipeUp = { vm.open(Screen.NOW_PLAYING) },
                     )
                     .clickable { vm.open(Screen.NOW_PLAYING) }
-                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 12.dp, top = if (remote != null) 2.dp else 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Nur Cover und Titel rutschen mit, abgeschnitten an ihrem Rand statt über die Knöpfe
@@ -466,8 +479,11 @@ private fun MiniPlayer(play: PlayState, showCover: Boolean, vm: PlayerViewModel)
                         Spacer(Modifier.width(12.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                         Text(
+                            track?.title ?: stringResource(R.string.remote_idle),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
+                        )
+                        if (track != null) Text(
                             track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -477,7 +493,7 @@ private fun MiniPlayer(play: PlayState, showCover: Boolean, vm: PlayerViewModel)
                     if (play.playWhenReady) Icon(Icons.Default.Pause, stringResource(R.string.pause))
                     else Icon(Icons.Default.PlayArrow, stringResource(R.string.play))
                 }
-                IconButton(onClick = vm::next) { Icon(Icons.Default.SkipNext, stringResource(R.string.next)) }
+                IconButton(onClick = vm::next, enabled = track != null) { Icon(Icons.Default.SkipNext, stringResource(R.string.next)) }
             }
         }
     }

@@ -2,12 +2,15 @@ package io.github.epiklal.jfclite.data
 
 import android.os.Build
 import io.github.epiklal.jfclite.BuildConfig
+import io.github.epiklal.jfclite.remote.CAPABILITIES
+import io.github.epiklal.jfclite.remote.RemoteSession
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -43,6 +46,8 @@ private data class ItemsPage(
 private data class Item(
     val Id: String,
     val Name: String? = null,
+    val Type: String? = null,
+    val IsFolder: Boolean? = null,
     val AlbumArtist: String? = null,
     val Artists: List<String>? = null,
     val Album: String? = null,
@@ -72,11 +77,39 @@ private data class Lyrics(val Lyrics: List<LyricDto> = emptyList())
 @Serializable
 private data class LyricDto(val Start: Long? = null, val Text: String? = null)
 
+/** Eintrag aus GET /Sessions: ein anderes Gerät, das gerade mit dem Server verbunden ist */
+@Serializable
+private data class SessionDto(
+    val Id: String = "",
+    val DeviceId: String? = null,
+    val DeviceName: String? = null,
+    val Client: String? = null,
+    val UserName: String? = null,
+    val SupportsRemoteControl: Boolean? = null,
+    val SupportedCommands: List<String>? = null,
+    val PlayableMediaTypes: List<String>? = null,
+    val NowPlayingItem: Item? = null,
+    val PlayState: PlayStateDto? = null,
+)
+
+@Serializable
+private data class PlayStateDto(
+    val PositionTicks: Long? = null,
+    val IsPaused: Boolean? = null,
+    val IsMuted: Boolean? = null,
+    val VolumeLevel: Int? = null,
+)
+
 /**
  * Schlanker Jellyfin-Client: nur das, was der Player braucht. Alle Aufrufe
  * blockieren - immer aus Dispatchers.IO aufrufen.
  */
-class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
+class JellyfinApi(
+    baseHttp: OkHttpClient,
+    private val deviceId: String,
+    /** Name in Geräte-Listen anderer Apps, damit man zwei Handys auseinanderhalten kann */
+    private val deviceName: String = Build.MODEL ?: "Android",
+) {
     @Volatile var serverUrl: String = ""
         set(value) { field = value.trim().trimEnd('/') }
     @Volatile var token: String? = null
@@ -102,14 +135,19 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
      * X-Emby-Header ab, daher Client-Infos und Token zusammen hier.
      */
     fun authHeader(withToken: String? = token): String {
-        val device = cleanHeader(Build.MODEL ?: "Android")
+        val device = headerValue(deviceName.take(40)).ifEmpty { "Android" }
         var value = "MediaBrowser Client=\"$CLIENT_NAME\", Device=\"$device\", " +
             "DeviceId=\"$deviceId\", Version=\"${BuildConfig.VERSION_NAME}\""
         if (withToken != null) value += ", Token=\"$withToken\""
         return value
     }
 
-    private fun cleanHeader(s: String) = s.replace(Regex("[^\\x20-\\x7e]"), "").replace("\"", "")
+    /** Anmeldedaten übernehmen, ohne neu anzumelden (gespeicherter Token). */
+    fun use(login: Login) {
+        serverUrl = login.serverUrl
+        token = login.token
+        userId = login.userId
+    }
 
     private fun url(path: String, vararg params: Pair<String, Any?>): HttpUrl {
         val b = (serverUrl + path).toHttpUrl().newBuilder()
@@ -134,9 +172,12 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
         throw BadResponseException(e)
     }
 
-    private fun post(path: String, payload: JsonObject?, timeoutClient: OkHttpClient = http): String {
+    private fun post(path: String, payload: JsonObject?, timeoutClient: OkHttpClient = http): String =
+        post(url(path), payload, timeoutClient)
+
+    private fun post(url: HttpUrl, payload: JsonObject?, timeoutClient: OkHttpClient = http): String {
         val body = (payload?.toString() ?: "").toRequestBody(jsonType)
-        return call(request(url(path)).post(body).build(), timeoutClient) { it.body?.string() ?: "" }
+        return call(request(url).post(body).build(), timeoutClient) { it.body?.string() ?: "" }
     }
 
     // --- Anmeldung -------------------------------------------------------
@@ -274,6 +315,66 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
         ).TotalRecordCount
     }
 
+    /**
+     * Titel zu den IDs eines Abspiel-Befehls von einem anderen Gerät, in derselben Reihenfolge.
+     * Jellyfin Web schickt beim Abspielen eines Albums, einer Playlist oder eines Interpreten
+     * dessen ID statt der Titel: die werden hier zu ihren Titeln.
+     */
+    fun tracksForIds(ids: List<String>): List<Track> {
+        val user = userId ?: error("not logged in")
+        val items = HashMap<String, Item>()
+        for (chunk in ids.distinct().chunked(100)) {
+            val page = get<ItemsPage>(
+                url(
+                    "/Users/$user/Items",
+                    "Ids" to chunk.joinToString(","),
+                    "Fields" to "RunTimeTicks",
+                    "EnableImageTypes" to "Primary",
+                    "ImageTypeLimit" to 1,
+                    "EnableUserData" to "false",
+                ),
+            )
+            for (item in page.Items) items[item.Id] = item
+        }
+        val tracks = ArrayList<Track>()
+        for (id in ids) {
+            val item = items[id] ?: continue
+            when {
+                item.Type == "Audio" -> tracks += item.toTrack()
+                item.IsFolder == true || item.Type == "MusicArtist" || item.Type == "MusicGenre" -> tracks += childTracks(item)
+            }
+        }
+        return tracks
+    }
+
+    private fun childTracks(item: Item): List<Track> {
+        val user = userId ?: error("not logged in")
+        val filter = when (item.Type) {
+            "MusicArtist" -> "ArtistIds" to item.Id
+            "MusicGenre" -> "GenreIds" to item.Id
+            else -> "ParentId" to item.Id
+        }
+        val sort = when (item.Type) {
+            "Playlist" -> null // Reihenfolge der Playlist behalten
+            "MusicAlbum" -> "ParentIndexNumber,IndexNumber,SortName"
+            else -> "AlbumArtist,Album,ParentIndexNumber,IndexNumber,SortName"
+        }
+        return get<ItemsPage>(
+            url(
+                "/Users/$user/Items",
+                filter,
+                "IncludeItemTypes" to "Audio",
+                "Recursive" to "true",
+                "SortBy" to sort,
+                "Fields" to "RunTimeTicks",
+                "EnableImageTypes" to "Primary",
+                "ImageTypeLimit" to 1,
+                "EnableUserData" to "false",
+                "Limit" to MAX_EXPANDED_TRACKS,
+            ),
+        ).Items.map { it.toTrack() }
+    }
+
     fun lyrics(trackId: String): List<LyricLine> {
         return try {
             get<Lyrics>(url("/Audio/$trackId/Lyrics")).Lyrics.take(1000).map {
@@ -294,13 +395,17 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
 
     // --- Wiedergabe melden ----------------------------------------------
 
-    fun reportPlaying(trackId: String, positionMs: Long, paused: Boolean, session: String) =
-        report("", trackId, positionMs, session) { put("IsPaused", paused); put("CanSeek", true) }
-
-    fun reportProgress(trackId: String, positionMs: Long, paused: Boolean, session: String, event: String) =
-        report("/Progress", trackId, positionMs, session) {
-            put("IsPaused", paused); put("CanSeek", true); put("EventName", event)
+    fun reportPlaying(trackId: String, positionMs: Long, paused: Boolean, volume: Int, muted: Boolean, session: String) =
+        report("", trackId, positionMs, session) {
+            put("IsPaused", paused); put("CanSeek", true); put("VolumeLevel", volume); put("IsMuted", muted)
         }
+
+    fun reportProgress(
+        trackId: String, positionMs: Long, paused: Boolean, volume: Int, muted: Boolean, session: String, event: String,
+    ) = report("/Progress", trackId, positionMs, session) {
+        put("IsPaused", paused); put("CanSeek", true); put("VolumeLevel", volume); put("IsMuted", muted)
+        put("EventName", event)
+    }
 
     fun reportStopped(trackId: String, positionMs: Long, session: String) =
         report("/Stopped", trackId, positionMs, session) {}
@@ -320,7 +425,98 @@ class JellyfinApi(baseHttp: OkHttpClient, private val deviceId: String) {
         post("/Sessions/Playing$path", payload)
     }
 
+    // --- Fernsteuerung ---------------------------------------------------
+
+    /** Adresse des WebSockets, über den der Server Befehle anderer Geräte schickt (OkHttp nimmt http/https). */
+    fun socketUrl(): HttpUrl = url("/socket", "deviceId" to deviceId)
+
+    /** Erst damit erscheint das Handy in den Geräte-Listen anderer Apps (bei offenem WebSocket). */
+    fun postCapabilities() {
+        post("/Sessions/Capabilities/Full", CAPABILITIES)
+    }
+
+    /** Andere Geräte, die dieser Benutzer steuern darf, ohne dieses Handy. */
+    fun sessions(): List<RemoteSession> {
+        val user = userId ?: error("not logged in")
+        return get<List<SessionDto>>(url("/Sessions", "ControllableByUserId" to user))
+            .filter { s ->
+                s.SupportsRemoteControl == true && s.DeviceId != deviceId && s.Id.isNotEmpty() &&
+                    (s.PlayableMediaTypes.isNullOrEmpty() || s.PlayableMediaTypes.any { it.equals("Audio", true) })
+            }
+            .map { s ->
+                val state = s.PlayState
+                RemoteSession(
+                    id = s.Id,
+                    deviceId = s.DeviceId ?: "",
+                    deviceName = cleanTag(s.DeviceName).ifEmpty { cleanTag(s.Client) },
+                    client = cleanTag(s.Client),
+                    userName = cleanTag(s.UserName),
+                    supportedCommands = s.SupportedCommands.orEmpty().toSet(),
+                    track = s.NowPlayingItem?.toTrack(),
+                    positionMs = (state?.PositionTicks ?: 0) / 10_000,
+                    paused = state?.IsPaused ?: false,
+                    volume = state?.VolumeLevel,
+                    muted = state?.IsMuted ?: false,
+                )
+            }
+            .sortedBy { it.deviceName.lowercase() }
+    }
+
+    /** Titel auf einem anderen Gerät abspielen; [command] PlayNow, PlayNext oder PlayLast */
+    fun sendPlay(sessionId: String, ids: List<String>, startIndex: Int, startPositionMs: Long? = null, command: String = "PlayNow") {
+        post(
+            url(
+                "/Sessions/$sessionId/Playing",
+                "playCommand" to command,
+                "itemIds" to ids.joinToString(","),
+                "startIndex" to startIndex,
+                "startPositionTicks" to startPositionMs?.let { it * 10_000 },
+            ),
+            null,
+        )
+    }
+
+    /** Pause, Unpause, PlayPause, NextTrack, PreviousTrack, Stop */
+    fun sendPlaystate(sessionId: String, command: String) {
+        post(url("/Sessions/$sessionId/Playing/$command"), null)
+    }
+
+    fun sendSeek(sessionId: String, positionMs: Long) {
+        post(url("/Sessions/$sessionId/Playing/Seek", "seekPositionTicks" to positionMs.coerceAtLeast(0) * 10_000), null)
+    }
+
+    /** z.B. SetVolume mit Volume = "55" (Jellyfin will die Werte als Text) */
+    fun sendCommand(sessionId: String, name: String, arguments: Map<String, String> = emptyMap()) {
+        val payload = buildJsonObject {
+            put("Name", name)
+            putJsonObject("Arguments") { for ((k, v) in arguments) put(k, v) }
+        }
+        post("/Sessions/$sessionId/Command", payload)
+    }
+
     companion object {
         const val CLIENT_NAME = "Jellyfin Client Lite"
+
+        /** Mehr Titel holt ein Abspiel-Befehl für ein Album, eine Playlist oder einen Ordner nicht */
+        const val MAX_EXPANDED_TRACKS = 1000
     }
+}
+
+/**
+ * Wert für den Authorization-Header. Jellyfin dekodiert %-Folgen darin (geprüft mit 12.4),
+ * so bleiben Umlaute im Gerätenamen erhalten. Normaler Text bleibt, wie er ist; kodiert wird
+ * nur, was den Header zerbrechen würde oder sonst falsch dekodiert ankäme.
+ */
+fun headerValue(s: String): String {
+    val out = StringBuilder()
+    cleanTag(s).codePoints().forEach { cp ->
+        when {
+            cp in 0x20..0x7e && cp.toChar() !in "\",=%+" -> out.appendCodePoint(cp)
+            Character.isISOControl(cp) -> {}
+            else -> for (b in String(Character.toChars(cp)).toByteArray(Charsets.UTF_8)) {
+                out.append("%%%02X".format(b.toInt() and 0xff))
+            }
+        }
+    }
+    return out.toString()
 }

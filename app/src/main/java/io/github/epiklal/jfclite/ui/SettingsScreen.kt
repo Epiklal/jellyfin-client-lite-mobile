@@ -88,6 +88,11 @@ fun SettingsScreen(vm: PlayerViewModel) {
                     stringResource(R.string.settings_report_summary),
                     prefs.reportPlayback,
                 ) { v -> set { it.copy(reportPlayback = v) } }
+                SwitchRow(
+                    stringResource(R.string.settings_remote),
+                    stringResource(R.string.settings_remote_summary),
+                    prefs.allowRemoteControl,
+                ) { v -> set { it.copy(allowRemoteControl = v) } }
 
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Header(stringResource(R.string.settings_appearance))

@@ -61,7 +61,14 @@ class Library(
 
     @Volatile private var byId: Map<String, Track> = emptyMap()
 
-    fun find(id: String): Track? = byId[id] ?: downloads.tracks.value[id]
+    /** Titel, die ein anderes Gerät hier abspielen ließ, die aber (noch) nicht in der Liste sind */
+    private val extra = java.util.concurrent.ConcurrentHashMap<String, Track>()
+
+    fun find(id: String): Track? = byId[id] ?: downloads.tracks.value[id] ?: extra[id]
+
+    fun addExtra(tracks: List<Track>) {
+        for (t in tracks) if (byId[t.id] == null) extra[t.id] = t
+    }
 
     val isOffline get() = _status.value is LibraryStatus.Offline
 
@@ -78,9 +85,7 @@ class Library(
                 _status.value = LibraryStatus.LoggedOut
                 return@withContext
             }
-            api.serverUrl = login.serverUrl
-            api.token = login.token
-            api.userId = login.userId
+            api.use(login)
 
             val cached = loadCache(login)
             if (cached != null && _tracks.value.isEmpty()) publish(cached.tracks)

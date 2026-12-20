@@ -100,4 +100,17 @@
     <string name="delete">Entfernen</string>
     <string name="back">Zurück</string>
     <string name="more">Mehr</string>
+    <string name="devices">Auf anderem Gerät abspielen</string>
+    <string name="devices_title">Wiedergabe auf</string>
+    <string name="this_phone">Dieses Handy</string>
+    <string name="playing_on">Läuft auf %1$s</string>
+    <string name="devices_empty">Keine anderen Geräte gefunden. Jellyfin-Apps erscheinen hier, solange sie offen sind und Fernsteuerung erlauben.</string>
+    <string name="devices_failed">Geräteliste konnte nicht geladen werden.</string>
+    <string name="remote_idle">Es läuft nichts</string>
+    <string name="remote_lost">%1$s ist nicht mehr erreichbar. Zurück zu diesem Handy.</string>
+    <string name="transfer_playback">Wiedergabe dorthin übertragen</string>
+    <string name="mute">Stumm schalten</string>
+    <string name="unmute">Ton an</string>
+    <string name="settings_remote">Fernsteuerung durch andere Geräte erlauben</string>
+    <string name="settings_remote_summary">Andere Jellyfin-Apps sehen dieses Handy in ihrer Geräteliste und können darauf Musik abspielen, solange die App läuft.</string>
 </resources>

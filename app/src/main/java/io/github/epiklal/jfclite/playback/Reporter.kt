@@ -6,18 +6,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.math.abs
 
 /**
  * Meldet Jellyfin, was gerade läuft - wie die offiziellen Apps (und wie
  * reporting.py im Desktop-Player): Titelstart, Titelende, Pause/Fortsetzen,
- * Spulen und sonst alle 10 s ein Zwischenstand. Ist der Server weg, wird erst
- * nach 30 s wieder versucht.
+ * Spulen, Lautstärke und sonst alle 10 s ein Zwischenstand. Ist der Server weg,
+ * wird erst nach 30 s wieder versucht.
+ *
+ * Steuert ein anderes Gerät dieses Handy, sieht es nur diese Meldungen: deshalb
+ * gehen Änderungen am Player sofort raus, nicht erst beim nächsten Takt.
  */
 class Reporter(private val player: Player, private val scope: CoroutineScope) {
     private var job: Job? = null
@@ -27,16 +32,37 @@ class Reporter(private val player: Player, private val scope: CoroutineScope) {
     private var sentPaused = false
     private var sentPos = 0L
     private var sentAt = 0L
+    private var sentVolume = -1
+    private var sentMuted = false
     private var lastPos = 0L
     private var nextTry = 0L
 
-    private data class Want(val id: String, val pos: Long, val paused: Boolean)
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                )
+            ) {
+                wake.trySend(Unit)
+            }
+        }
+    }
+
+    private data class Want(val id: String, val pos: Long, val paused: Boolean, val volume: Int, val muted: Boolean)
 
     fun start() {
+        player.addListener(listener)
         job = scope.launch {
             while (isActive) {
                 tick()
-                delay(1000)
+                if (withTimeoutOrNull(1000) { wake.receive() } != null) {
+                    delay(150) // mehrere Ereignisse auf einmal (Titelwechsel) in einer Meldung
+                }
             }
         }
     }
@@ -47,7 +73,7 @@ class Reporter(private val player: Player, private val scope: CoroutineScope) {
             val item = player.currentMediaItem
             val active = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING
             if (item == null || !active || !Graph.settings.prefs.value.reportPlayback) null
-            else Want(item.mediaId, player.currentPosition, !player.playWhenReady)
+            else Want(item.mediaId, player.currentPosition, !player.playWhenReady, Graph.volume.percent(), Graph.volume.muted())
         }
         withContext(Dispatchers.IO) { send(want) }
     }
@@ -67,12 +93,13 @@ class Reporter(private val player: Player, private val scope: CoroutineScope) {
             if (want == null || now < nextTry) return
             if (sentId == null) {
                 session = UUID.randomUUID().toString().replace("-", "")
-                api.reportPlaying(want.id, want.pos, want.paused, session)
+                api.reportPlaying(want.id, want.pos, want.paused, want.volume, want.muted, session)
                 sentId = want.id
             } else {
                 val expected = sentPos + if (sentPaused) 0 else now - sentAt
                 val event = when {
                     want.paused != sentPaused -> if (want.paused) "pause" else "unpause"
+                    want.volume != sentVolume || want.muted != sentMuted -> "volumechange"
                     abs(want.pos - expected) > SEEK_TOLERANCE_MS || now - sentAt >= PROGRESS_INTERVAL_MS -> "timeupdate"
                     else -> ""
                 }
@@ -80,9 +107,11 @@ class Reporter(private val player: Player, private val scope: CoroutineScope) {
                     lastPos = want.pos
                     return
                 }
-                api.reportProgress(want.id, want.pos, want.paused, session, event)
+                api.reportProgress(want.id, want.pos, want.paused, want.volume, want.muted, session, event)
             }
             sentPaused = want.paused
+            sentVolume = want.volume
+            sentMuted = want.muted
             sentPos = want.pos
             sentAt = now
             lastPos = want.pos
@@ -94,6 +123,7 @@ class Reporter(private val player: Player, private val scope: CoroutineScope) {
 
     /** Beim Beenden den laufenden Titel noch als beendet melden. */
     fun stop() {
+        player.removeListener(listener)
         job?.cancel()
         val sent = sentId ?: return
         sentId = null

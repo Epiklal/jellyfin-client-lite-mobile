@@ -2,6 +2,7 @@ package io.github.epiklal.jfclite.ui
 
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -50,10 +51,38 @@ class MainActivity : ComponentActivity() {
                                 SettingsScreen(vm)
                             }
                         }
+                        val devicesOpen by vm.devicesOpen.collectAsState()
+                        if (devicesOpen) DevicesSheet(vm)
                     }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.setVisible(true)
+    }
+
+    override fun onStop() {
+        vm.setVisible(false)
+        super.onStop()
+    }
+
+    /** Steuert die App ein anderes Gerät, verstellen die Lautstärketasten dessen Lautstärke. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val up = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> true
+            KeyEvent.KEYCODE_VOLUME_DOWN -> false
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return vm.remoteVolumeKey(up) || super.onKeyDown(keyCode, event)
+    }
+
+    /** Das Loslassen auch nehmen, sonst zeigt Android dazu die eigene Lautstärke an */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val volumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        return (volumeKey && vm.remoteTakesVolumeKeys()) || super.onKeyUp(keyCode, event)
     }
 }
 

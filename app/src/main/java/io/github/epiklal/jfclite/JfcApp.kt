@@ -21,6 +21,9 @@ import io.github.epiklal.jfclite.data.Track
 import io.github.epiklal.jfclite.data.shuffled
 import io.github.epiklal.jfclite.data.sortedTracks
 import io.github.epiklal.jfclite.download.DownloadStore
+import io.github.epiklal.jfclite.playback.SystemVolume
+import io.github.epiklal.jfclite.remote.RemoteController
+import io.github.epiklal.jfclite.remote.RemoteReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +42,7 @@ class JfcApp : Application(), Configuration.Provider, ImageLoaderFactory {
         Graph.init(this)
         watchNetwork()
         followThemeSetting()
+        Graph.receiver.start()
     }
 
     /**
@@ -67,6 +71,7 @@ class JfcApp : Application(), Configuration.Provider, ImageLoaderFactory {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                Graph.receiver.networkAvailable(network)
                 if (!Graph.library.isOffline) return
                 Graph.scope.launch {
                     delay(2_000) // die neue Verbindung braucht oft einen Moment, bis sie wirklich trägt
@@ -92,6 +97,8 @@ sealed interface QueueSource {
     data class Album(val name: String) : QueueSource
     data class Search(val query: String) : QueueSource
     data object Downloads : QueueSource
+    /** Von einem anderen Gerät aus gestartet */
+    data object Remote : QueueSource
 }
 
 /** Alles, was App und Wiedergabe-Dienst gemeinsam brauchen (beide laufen im selben Prozess). */
@@ -105,6 +112,14 @@ object Graph {
     lateinit var downloads: DownloadStore
         private set
     lateinit var library: Library
+        private set
+    lateinit var volume: SystemVolume
+        private set
+    /** Hält die Verbindung, über die andere Geräte dieses Handy steuern */
+    lateinit var receiver: RemoteReceiver
+        private set
+    /** Steuert ein anderes Gerät; hier statt im ViewModel, damit die Wahl das Schließen der App übersteht */
+    lateinit var remote: RemoteController
         private set
 
     /** Hängt den Token als Header an alles, was an den eigenen Server geht (Streams, Cover). */
@@ -124,7 +139,7 @@ object Graph {
         app = context.applicationContext
         settings = Settings(app)
         val base = OkHttpClient.Builder().build()
-        api = JellyfinApi(base, settings.deviceId)
+        api = JellyfinApi(base, settings.deviceId, deviceName(app))
         http = base.newBuilder().addInterceptor { chain ->
             val req = chain.request()
             val server = api.serverUrl.toHttpUrlOrNull()
@@ -138,6 +153,22 @@ object Graph {
         }.build()
         downloads = DownloadStore(app)
         library = Library(app, api, settings, downloads)
+        volume = SystemVolume(app)
+        receiver = RemoteReceiver(app, scope)
+        remote = RemoteController(api, scope)
+    }
+
+    /**
+     * Gerätename aus den Android-Einstellungen ("Über das Telefon"), den man selbst ändern kann,
+     * sonst das Modell. So lassen sich zwei gleiche Handys in Geräte-Listen auseinanderhalten.
+     */
+    private fun deviceName(context: Context): String {
+        val custom = try {
+            android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
+        } catch (_: Exception) {
+            null
+        }
+        return custom?.trim()?.takeIf { it.isNotEmpty() } ?: Build.MODEL ?: "Android"
     }
 
     /** Neue Reihenfolge der ganzen Bibliothek nach Einstellung (oder immer gemischt). */

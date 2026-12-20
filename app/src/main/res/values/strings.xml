@@ -107,4 +107,18 @@
     <string name="delete">Remove</string>
     <string name="back">Back</string>
     <string name="more">More</string>
+    <!-- Remote control -->
+    <string name="devices">Play on another device</string>
+    <string name="devices_title">Play on</string>
+    <string name="this_phone">This phone</string>
+    <string name="playing_on">Playing on %1$s</string>
+    <string name="devices_empty">No other devices found. Jellyfin apps show up here while they are open and allow remote control.</string>
+    <string name="devices_failed">Could not load the device list.</string>
+    <string name="remote_idle">Nothing playing</string>
+    <string name="remote_lost">%1$s can no longer be reached. Back to this phone.</string>
+    <string name="transfer_playback">Move playback there</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="settings_remote">Allow remote control from other devices</string>
+    <string name="settings_remote_summary">Other Jellyfin apps see this phone in their device list and can play music on it while this app is running.</string>
 </resources>

@@ -40,6 +40,18 @@ go out untouched, with no transcoding, so the server has very little to do.
 - tells your server what's playing, like the official apps do: it shows up
   under active devices in the dashboard, and play counts and "recently played"
   stay up to date. You can turn this off.
+- can be controlled from other devices: while the app runs, other Jellyfin apps
+  (the desktop version, this app on another phone, Jellyfin Web) list the phone
+  as a device and can play music on it, pause, skip, seek and change its
+  volume. You can turn this off in the settings. When nothing plays and the app
+  is in the background, Android may freeze it, and the phone drops out of those
+  lists until you open the app again.
+- controls other devices: the cast button above the track list and in "now
+  playing" lists them. Pick one, and the play buttons, the swipe gestures, the
+  volume keys and a tap on a track work on that device, while the phone keeps
+  playing whatever it played. The arrows next to a device move your queue and
+  position there and pause the phone. Devices signed in as another Jellyfin
+  user only show up if the server allows your account to control other users.
 - light and dark theme, following the system or set by hand, with an optional
   pure black background for OLED screens. On Android 12 and later it can take
   its colors from your wallpaper (Material You) or keep the app's red.

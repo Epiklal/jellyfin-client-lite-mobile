@@ -16,6 +16,8 @@ data class Prefs(
     val showCover: Boolean = true,
     val showLyrics: Boolean = true,
     val reportPlayback: Boolean = true,
+    /** Andere Jellyfin-Apps dürfen dieses Handy steuern (WebSocket zum Server bleibt offen) */
+    val allowRemoteControl: Boolean = true,
     val downloadOnWifiOnly: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val pureBlack: Boolean = false,
@@ -45,6 +47,7 @@ class Settings(context: Context) {
         showCover = sp.getBoolean("show_cover", true),
         showLyrics = sp.getBoolean("show_lyrics", true),
         reportPlayback = sp.getBoolean("report_playback", true),
+        allowRemoteControl = sp.getBoolean("allow_remote_control", true),
         downloadOnWifiOnly = sp.getBoolean("download_wifi_only", true),
         themeMode = when (sp.getString("theme", "system")) {
             "light" -> ThemeMode.LIGHT
@@ -70,6 +73,7 @@ class Settings(context: Context) {
             .putBoolean("show_cover", p.showCover)
             .putBoolean("show_lyrics", p.showLyrics)
             .putBoolean("report_playback", p.reportPlayback)
+            .putBoolean("allow_remote_control", p.allowRemoteControl)
             .putBoolean("download_wifi_only", p.downloadOnWifiOnly)
             .putString("theme", p.themeMode.name.lowercase())
             .putBoolean("pure_black", p.pureBlack)
