@@ -229,7 +229,13 @@ class RemoteController(private val api: JellyfinApi, private val scope: Coroutin
         val s = _target.value?.session ?: return
         val mute = !s.muted
         update { cur, now -> holds.muted(mute, now); cur.copy(muted = mute) }
-        send { sendCommand(it, "ToggleMute") }
+        // Gezielt statt umschalten: war der angezeigte Zustand veraltet, landet Umschalten falsch herum
+        val command = when {
+            mute && "Mute" in s.supportedCommands -> "Mute"
+            !mute && "Unmute" in s.supportedCommands -> "Unmute"
+            else -> "ToggleMute"
+        }
+        send { sendCommand(it, command) }
     }
 
     private companion object {
