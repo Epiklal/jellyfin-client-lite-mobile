@@ -197,6 +197,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         Graph.http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) throw HttpException(resp.code, "HTTP ${resp.code}")
             val body = resp.body ?: throw IOException("empty body")
+            // Anmeldeseite eines WLANs oder Proxys: nicht als Lied speichern
+            if (body.contentType()?.subtype == "html") throw IOException("web page instead of a file")
             target.outputStream().use { out ->
                 body.byteStream().use { input ->
                     val buf = ByteArray(64 * 1024)

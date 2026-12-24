@@ -138,10 +138,10 @@ class SetupViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startQuickConnect(done: () -> Unit) {
-        val info = (step.value as? SetupStep.Login)?.info ?: return
+        val before = step.value as? SetupStep.Login ?: return
         run {
             val (code, secret) = withContext(Dispatchers.IO) { api.quickConnectStart() }
-            _step.value = SetupStep.QuickConnect(info, code)
+            _step.value = SetupStep.QuickConnect(before.info, code)
             qcJob = viewModelScope.launch {
                 while (isActive) {
                     delay(3000)
@@ -155,6 +155,7 @@ class SetupViewModel(app: Application) : AndroidViewModel(app) {
                             finish(withContext(Dispatchers.IO) { api.quickConnectLogin(secret) }, done)
                         } catch (e: Exception) {
                             _error.value = message(e)
+                            _step.value = before // der Code ist verbraucht
                         }
                         break
                     }
@@ -177,6 +178,7 @@ class SetupViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun finish(login: Login, done: () -> Unit) {
         Graph.settings.saveLogin(login)
+        _step.value = SetupStep.Server // nach dem Abmelden wieder von vorn, nicht mit dem alten Code
         done()
     }
 }
