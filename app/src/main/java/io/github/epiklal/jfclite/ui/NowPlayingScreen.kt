@@ -85,7 +85,7 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
     val lyrics by vm.lyrics.collectAsState()
     val prefs by vm.prefs.collectAsState()
     val downloaded by vm.downloaded.collectAsState()
-    val pending by vm.pendingDownloads.collectAsState()
+    val queue by vm.downloadQueue.collectAsState()
     val track = play.track
     var lyricsMode by rememberSaveable { mutableStateOf(prefs.showLyrics) }
     val swipe = rememberSwipeState()
@@ -126,7 +126,7 @@ fun NowPlayingScreen(vm: PlayerViewModel) {
                         IconButton(onClick = { vm.showAlbum(track) }) { Icon(Icons.Default.Album, stringResource(R.string.show_album)) }
                         when {
                             track.id in downloaded -> Icon(Icons.Default.DownloadDone, null, Modifier.padding(12.dp))
-                            track.id in pending -> Icon(Icons.Default.Downloading, null, Modifier.padding(12.dp))
+                            track.id in queue.pending -> Icon(Icons.Default.Downloading, null, Modifier.padding(12.dp))
                             !Graph.library.isOffline -> IconButton(onClick = { vm.download(listOf(track)) }) {
                                 Icon(Icons.Default.Download, stringResource(R.string.download))
                             }

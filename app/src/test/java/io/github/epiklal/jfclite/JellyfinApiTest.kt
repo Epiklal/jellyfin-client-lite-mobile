@@ -143,4 +143,16 @@ class JellyfinApiTest {
         assertTrue(header, header.contains("Device=\"J%C3%B6rgs %22Handy%22\""))
         assertTrue(header.contains("DeviceId=\"dev\""))
     }
+
+    @Test
+    fun `total size asks in chunks and copes with unknown sizes`() {
+        val asked = ArrayList<Int>()
+        val api = apiWithQuery { url ->
+            val ids = url.queryParameter("Ids")!!.split(",")
+            asked += ids.size
+            ids.joinToString(",", """{"Items":[{"Id":"x"},""", "]}") { """{"Id":"$it","MediaSources":[{"Size":5000000000}]}""" }
+        }
+        assertEquals(250 * 5_000_000_000L, api.totalSize(List(250) { "t$it" }))
+        assertEquals(listOf(100, 100, 50), asked)
+    }
 }

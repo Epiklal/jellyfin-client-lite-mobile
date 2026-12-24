@@ -1,5 +1,10 @@
 package io.github.epiklal.jfclite.ui
 
+import android.Manifest
+import android.os.Build
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +47,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,6 +75,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -95,8 +102,10 @@ fun LibraryScreen(vm: PlayerViewModel) {
     val play by vm.play.collectAsState()
     val prefs by vm.prefs.collectAsState()
     val downloaded by vm.downloaded.collectAsState()
-    val pending by vm.pendingDownloads.collectAsState()
-    val failed by vm.failedDownloads.collectAsState()
+    val queue by vm.downloadQueue.collectAsState()
+    val downloading by vm.downloadsRunning.collectAsState()
+    val request by vm.downloadRequest.collectAsState()
+    val pending = queue.pending
     val error by vm.playbackError.collectAsState()
     val scrollTick by vm.scrollToCurrent.collectAsState()
 
@@ -129,6 +138,8 @@ fun LibraryScreen(vm: PlayerViewModel) {
         if (!fullyVisible || info.visibleItemsInfo.size < 3) listState.scrollToItem((idx - 2).coerceAtLeast(0))
     }
 
+    request?.let { DownloadDialog(it, prefs.downloadOnWifiOnly, vm) }
+
     Scaffold(
         topBar = { TopBar(vm, view, list, status, tracks.size, play.remote) },
         bottomBar = {
@@ -153,13 +164,25 @@ fun LibraryScreen(vm: PlayerViewModel) {
                 else -> {}
             }
             if (pending.isNotEmpty()) {
-                val text = stringResource(R.string.downloading, pending.size) +
-                    if (prefs.downloadOnWifiOnly) "\n" + stringResource(R.string.download_waiting_wifi) else ""
+                val text = stringResource(R.string.downloading, queue.total - pending.size, queue.total) + when {
+                    downloading -> ""
+                    prefs.downloadOnWifiOnly -> "\n" + stringResource(R.string.download_waiting_wifi)
+                    else -> "\n" + stringResource(R.string.download_waiting)
+                }
                 Banner(text, Icons.Default.Downloading) {
                     TextButton(onClick = vm::cancelDownloads) { Text(stringResource(R.string.cancel)) }
                 }
-            } else if (failed > 0) {
-                Banner(stringResource(R.string.downloads_failed, failed), Icons.Default.Download) {
+                LinearProgressIndicator(
+                    progress = { 1f - pending.size.toFloat() / queue.total },
+                    modifier = Modifier.fillMaxWidth(),
+                    drawStopIndicator = {},
+                    gapSize = 0.dp,
+                )
+            } else if (queue.failed.isNotEmpty()) {
+                Banner(stringResource(R.string.downloads_failed, queue.failed.size), Icons.Default.Download) {
+                    if (status !is LibraryStatus.Offline) {
+                        TextButton(onClick = vm::retryFailed) { Text(stringResource(R.string.retry)) }
+                    }
                     IconButton(onClick = vm::clearFailed) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
                 }
             }
@@ -202,6 +225,40 @@ fun LibraryScreen(vm: PlayerViewModel) {
             }
         }
     }
+}
+
+/** Vor großen Downloads: wie viel es ist und ob es auf das Handy passt. */
+@Composable
+private fun DownloadDialog(request: DownloadRequest, wifiOnly: Boolean, vm: PlayerViewModel) {
+    val ctx = LocalContext.current
+    // Ohne die Erlaubnis lädt es genauso, nur ohne sichtbare Benachrichtigung
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val free = Formatter.formatShortFileSize(ctx, request.freeBytes)
+    val size = when {
+        request.bytes != null && !request.fits ->
+            stringResource(R.string.download_no_space, Formatter.formatShortFileSize(ctx, request.bytes), free)
+        request.bytes != null -> stringResource(R.string.download_size, Formatter.formatShortFileSize(ctx, request.bytes), free)
+        request.sizeFailed -> stringResource(R.string.download_size_unknown, free)
+        else -> stringResource(R.string.download_size_loading)
+    }
+    val ready = request.fits && (request.bytes != null || request.sizeFailed)
+    AlertDialog(
+        onDismissRequest = vm::dismissDownload,
+        title = { Text(stringResource(R.string.download_confirm_title, request.tracks.size)) },
+        text = { Text(if (wifiOnly && ready) size + "\n\n" + stringResource(R.string.download_wifi_note) else size) },
+        confirmButton = {
+            TextButton(
+                enabled = ready,
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    vm.confirmDownload()
+                },
+            ) { Text(stringResource(R.string.download)) }
+        },
+        dismissButton = { TextButton(onClick = vm::dismissDownload) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -278,6 +335,13 @@ private fun TopBar(
                             text = { Text(stringResource(if (view is ListView.Album) R.string.download_album else R.string.download_results)) },
                             leadingIcon = { Icon(Icons.Default.Download, null) },
                             onClick = { menu = false; vm.download(list) },
+                        )
+                    }
+                    if (view == ListView.Library && status == LibraryStatus.Ready && total > 0) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.download_library)) },
+                            leadingIcon = { Icon(Icons.Default.Download, null) },
+                            onClick = { menu = false; vm.downloadLibrary() },
                         )
                     }
                     if (view != ListView.Downloads) {

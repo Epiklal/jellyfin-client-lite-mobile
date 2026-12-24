@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +43,9 @@ import io.github.epiklal.jfclite.BuildConfig
 import io.github.epiklal.jfclite.Graph
 import io.github.epiklal.jfclite.R
 import io.github.epiklal.jfclite.data.LibraryStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import io.github.epiklal.jfclite.data.Prefs
 import io.github.epiklal.jfclite.data.StartMode
 import io.github.epiklal.jfclite.data.ThemeMode
@@ -55,7 +59,11 @@ fun SettingsScreen(vm: PlayerViewModel) {
     val login by Graph.settings.login.collectAsState()
     val ctx = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
-    val used = remember(downloaded) { Formatter.formatShortFileSize(ctx, Graph.downloads.bytesUsed()) }
+    // Zählt alle Dateien durch: nicht im UI-Thread, und während eines Downloads nicht nach jedem Titel
+    val used by produceState("…", downloaded.size) {
+        if (value != "…") delay(1_000)
+        value = withContext(Dispatchers.IO) { Formatter.formatShortFileSize(ctx, Graph.downloads.bytesUsed()) }
+    }
     fun set(change: (Prefs) -> Prefs) = Graph.settings.update(change)
 
     Scaffold(
@@ -126,12 +134,17 @@ fun SettingsScreen(vm: PlayerViewModel) {
 
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Header(stringResource(R.string.settings_downloads))
-                SwitchRow(stringResource(R.string.settings_wifi_only), null, prefs.downloadOnWifiOnly) { v ->
-                    set { it.copy(downloadOnWifiOnly = v) }
-                }
+                SwitchRow(stringResource(R.string.settings_wifi_only), null, prefs.downloadOnWifiOnly, onChange = vm::setWifiOnly)
                 ClickRow(stringResource(R.string.downloads), stringResource(R.string.settings_storage, downloaded.size, used)) {
                     vm.showDownloads()
                     vm.open(Screen.MAIN)
+                }
+                if (status == LibraryStatus.Ready) {
+                    ClickRow(stringResource(R.string.download_library), stringResource(R.string.download_library_summary)) {
+                        vm.showLibrary()
+                        vm.open(Screen.MAIN)
+                        vm.downloadLibrary()
+                    }
                 }
                 if (downloaded.isNotEmpty()) {
                     ClickRow(stringResource(R.string.settings_delete_all), null) { confirmDelete = true }

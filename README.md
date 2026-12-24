@@ -32,8 +32,12 @@ go out untouched, with no transcoding, so the server has very little to do.
   Plain lyrics are shown too.
 - search across title, artist and album; every word has to match
 - "show album" for any track, even when several albums share one folder
-- downloads: single tracks, whole albums, or every result of a search. Cover
-  and lyrics are saved alongside. By default this only happens on Wi-Fi.
+- downloads: single tracks, whole albums, every result of a search, or the
+  whole library (menu above the track list, or in the settings). From 100
+  tracks on, the app first shows the total size and the free space on the
+  phone. Cover and lyrics are saved alongside. By default this only happens on
+  Wi-Fi. Downloads keep running with the app closed and pick up where they
+  stopped after a lost connection or a restart.
 - offline mode: if the server can't be reached, the app plays your downloads
   instead. That also works mid-song with the app closed, and the full library
   comes back on its own once the network returns.
@@ -101,7 +105,7 @@ Then:
 
 ```bash
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # unit tests (shuffle, sorting, albums, search)
+./gradlew testDebugUnitTest    # unit tests (shuffle, albums, search, download queue, ...)
 ```
 
 A release build (`./gradlew assembleRelease`) is signed when a
@@ -126,7 +130,7 @@ key cannot be installed over the official one; uninstall that first.
 | `data/Track.kt` | Shuffle, sorting, album grouping and search (ported from the desktop version) |
 | `playback/PlaybackService.kt` | Media3 `MediaSessionService`: background playback, notification, reshuffle at the end, error handling |
 | `playback/Reporter.kt` | Reports start, progress, pause and stop to the server |
-| `download/` | WorkManager downloads, at most two at a time, retried when they fail |
+| `download/` | Download queue, worked off by one WorkManager job, two tracks at a time, retried when they fail |
 | `ui/` | Compose screens: setup, library, now playing, settings |
 
 ## License

@@ -50,10 +50,20 @@
     <string name="download_album">Album herunterladen</string>
     <string name="download_results">Alle Treffer herunterladen</string>
     <string name="delete_download">Download entfernen</string>
-    <string name="downloading">Lade %1$d Titel herunter…</string>
+    <string name="downloading">Herunterladen: %1$d von %2$d Titeln</string>
     <string name="download_queued">%1$d Titel werden heruntergeladen</string>
-    <string name="download_waiting_wifi">Wartet auf WLAN (siehe Einstellungen)</string>
+    <string name="download_waiting_wifi">Wartet auf WLAN, den Server oder freien Speicher (siehe Einstellungen)</string>
     <string name="cancel_downloads">Downloads abbrechen</string>
+    <string name="download_waiting">Wartet auf Netz, den Server oder freien Speicher</string>
+    <string name="download_library">Ganze Bibliothek herunterladen</string>
+    <string name="download_library_summary">Alles, was noch nicht auf dem Handy ist</string>
+    <string name="download_nothing_left">Schon heruntergeladen oder in der Warteschlange</string>
+    <string name="download_confirm_title">%1$d Titel herunterladen?</string>
+    <string name="download_size">Zusammen %1$s. Frei auf dem Handy: %2$s.</string>
+    <string name="download_size_loading">Größe wird beim Server abgefragt…</string>
+    <string name="download_size_unknown">Der Server hat die Größe nicht verraten. Frei auf dem Handy: %1$s.</string>
+    <string name="download_no_space">Das passt nicht: zusammen %1$s, frei auf dem Handy: %2$s.</string>
+    <string name="download_wifi_note">Läuft im Hintergrund, nur im WLAN.</string>
     <string name="downloads_failed">%1$d Downloads fehlgeschlagen</string>
 
     <string name="play">Abspielen</string>

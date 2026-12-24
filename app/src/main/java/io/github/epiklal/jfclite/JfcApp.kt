@@ -14,13 +14,16 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import io.github.epiklal.jfclite.data.JellyfinApi
 import io.github.epiklal.jfclite.data.Library
+import io.github.epiklal.jfclite.data.LibraryStatus
 import io.github.epiklal.jfclite.data.Settings
 import io.github.epiklal.jfclite.data.StartMode
 import io.github.epiklal.jfclite.data.ThemeMode
 import io.github.epiklal.jfclite.data.Track
 import io.github.epiklal.jfclite.data.shuffled
 import io.github.epiklal.jfclite.data.sortedTracks
+import io.github.epiklal.jfclite.download.DownloadQueue
 import io.github.epiklal.jfclite.download.DownloadStore
+import io.github.epiklal.jfclite.download.Downloader
 import io.github.epiklal.jfclite.playback.SystemVolume
 import io.github.epiklal.jfclite.remote.RemoteController
 import io.github.epiklal.jfclite.remote.RemoteReceiver
@@ -43,6 +46,18 @@ class JfcApp : Application(), Configuration.Provider, ImageLoaderFactory {
         watchNetwork()
         followThemeSetting()
         Graph.receiver.start()
+        resumeDownloads()
+    }
+
+    /** Server wieder erreichbar oder Bibliothek neu geladen: offene Downloads gleich weiterführen. */
+    private fun resumeDownloads() {
+        Graph.scope.launch {
+            Graph.library.status.collect { status ->
+                if (status != LibraryStatus.Ready) return@collect
+                Graph.downloadQueue.retain(Graph.library.tracks.value)
+                Downloader.resume(this@JfcApp)
+            }
+        }
     }
 
     /**
@@ -81,7 +96,6 @@ class JfcApp : Application(), Configuration.Provider, ImageLoaderFactory {
         })
     }
 
-    /** Höchstens zwei Downloads gleichzeitig: der Server soll nebenbei noch streamen können. */
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setExecutor(Executors.newFixedThreadPool(2)).build()
 
@@ -110,6 +124,8 @@ object Graph {
     lateinit var api: JellyfinApi
         private set
     lateinit var downloads: DownloadStore
+        private set
+    lateinit var downloadQueue: DownloadQueue
         private set
     lateinit var library: Library
         private set
@@ -152,6 +168,7 @@ object Graph {
             }
         }.build()
         downloads = DownloadStore(app)
+        downloadQueue = DownloadQueue(downloads.queueFile, downloads::isDownloaded)
         library = Library(app, api, settings, downloads)
         volume = SystemVolume(app)
         receiver = RemoteReceiver(app, scope)

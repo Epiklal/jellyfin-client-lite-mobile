@@ -55,10 +55,20 @@
     <string name="download_album">Download album</string>
     <string name="download_results">Download all results</string>
     <string name="delete_download">Remove download</string>
-    <string name="downloading">Downloading %1$d tracks…</string>
+    <string name="downloading">Downloading: %1$d of %2$d tracks</string>
     <string name="download_queued">%1$d tracks will be downloaded</string>
-    <string name="download_waiting_wifi">Waiting for Wi-Fi (see settings)</string>
+    <string name="download_waiting_wifi">Waiting for Wi-Fi, the server or free storage (see settings)</string>
     <string name="cancel_downloads">Cancel downloads</string>
+    <string name="download_waiting">Waiting for the network, the server or free storage</string>
+    <string name="download_library">Download whole library</string>
+    <string name="download_library_summary">Everything that is not on this phone yet</string>
+    <string name="download_nothing_left">Already downloaded or in the queue</string>
+    <string name="download_confirm_title">Download %1$d tracks?</string>
+    <string name="download_size">%1$s in total. Free on this phone: %2$s.</string>
+    <string name="download_size_loading">Asking the server for the size…</string>
+    <string name="download_size_unknown">The server did not tell the size. Free on this phone: %1$s.</string>
+    <string name="download_no_space">That does not fit: %1$s in total, free on this phone: %2$s.</string>
+    <string name="download_wifi_note">Runs in the background, only on Wi-Fi.</string>
     <string name="downloads_failed">%1$d downloads failed</string>
 
     <!-- Player -->

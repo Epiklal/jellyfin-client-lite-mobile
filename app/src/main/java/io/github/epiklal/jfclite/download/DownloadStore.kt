@@ -28,6 +28,10 @@ class DownloadStore(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val indexFile = File(root, "index.json")
+    private var indexWrittenAt = 0L
+    private var indexDirty = false
+
+    val queueFile = File(root, "queue.json")
 
     private val _tracks = MutableStateFlow(readIndex())
     /**
@@ -49,6 +53,8 @@ class DownloadStore(context: Context) {
     @Synchronized
     private fun writeIndex(map: Map<String, Track>) {
         _tracks.value = map
+        indexWrittenAt = System.currentTimeMillis()
+        indexDirty = false
         val tmp = File(root, "index.json.tmp")
         tmp.writeText(json.encodeToString(map.values.toList()))
         tmp.renameTo(indexFile)
@@ -64,8 +70,23 @@ class DownloadStore(context: Context) {
     @Synchronized
     fun finish(track: Track) {
         partFile(track.id).renameTo(audioFile(track.id))
-        writeIndex(_tracks.value + (track.id to track))
+        val map = _tracks.value + (track.id to track)
+        // Bei Tausenden Titeln nicht nach jedem die ganze Datei neu schreiben
+        if (System.currentTimeMillis() - indexWrittenAt in 0 until INDEX_INTERVAL_MS) {
+            _tracks.value = map
+            indexDirty = true
+        } else {
+            writeIndex(map)
+        }
     }
+
+    /** Am Ende eines Laufs: aufgeschobenes Schreiben nachholen */
+    @Synchronized
+    fun flush() {
+        if (indexDirty) writeIndex(_tracks.value)
+    }
+
+    fun freeBytes(): Long = root.usableSpace
 
     /** Neue Angaben vom Server übernehmen (z.B. korrigierte Tags). */
     @Synchronized
@@ -112,4 +133,8 @@ class DownloadStore(context: Context) {
     }
 
     fun bytesUsed(): Long = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    private companion object {
+        const val INDEX_INTERVAL_MS = 5_000L
+    }
 }

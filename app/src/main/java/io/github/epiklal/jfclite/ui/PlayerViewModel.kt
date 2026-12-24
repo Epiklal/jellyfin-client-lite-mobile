@@ -30,6 +30,7 @@ import io.github.epiklal.jfclite.remote.playWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Was die Liste gerade zeigt */
 sealed interface ListView {
@@ -65,6 +67,18 @@ data class PlayState(
     val remote: RemoteSession? = null,
 )
 
+/** Großer Download, der noch bestätigt werden muss */
+data class DownloadRequest(
+    val tracks: List<Track>,
+    /** null = wird noch beim Server erfragt */
+    val bytes: Long? = null,
+    val freeBytes: Long = 0,
+    val sizeFailed: Boolean = false,
+) {
+    /** Cover, Songtexte und etwas Reserve fürs System mitgerechnet */
+    val fits: Boolean get() = bytes == null || bytes + tracks.size * 100_000L + 500_000_000L <= freeBytes
+}
+
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
     private val library = Graph.library
@@ -75,10 +89,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val source: StateFlow<QueueSource> = Graph.source
     val prefs = Graph.settings.prefs
     val downloaded = Graph.downloads.tracks
-    val pendingDownloads: StateFlow<Set<String>> =
-        Downloader.pending(app).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
-    val failedDownloads: StateFlow<Int> =
-        Downloader.failed(app).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val downloadQueue = Graph.downloadQueue.state
+    val downloadsRunning: StateFlow<Boolean> =
+        Downloader.running(app).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** Nachfrage vor einem großen Download, null = keine offen */
+    private val _downloadRequest = MutableStateFlow<DownloadRequest?>(null)
+    val downloadRequest: StateFlow<DownloadRequest?> = _downloadRequest.asStateFlow()
+    private var sizeJob: Job? = null
     val playbackError = Graph.playbackError
 
     private val _view = MutableStateFlow<ListView>(ListView.Library)
@@ -508,16 +526,55 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Downloads -------------------------------------------------------
 
-    fun download(tracks: List<Track>) = Downloader.enqueue(getApplication(), tracks)
+    /** Ab [CONFIRM_FROM] Titeln erst Größe und freien Platz zeigen. */
+    fun download(tracks: List<Track>) {
+        val pending = downloadQueue.value.pending
+        val missing = tracks.filter { it.id !in pending && !Graph.downloads.isDownloaded(it.id) }
+        when {
+            missing.isEmpty() -> toast(getApplication<Application>().getString(R.string.download_nothing_left))
+            missing.size < CONFIRM_FROM -> Downloader.enqueue(getApplication(), missing)
+            else -> askDownload(missing)
+        }
+    }
+
+    fun downloadLibrary() = download(sortedTracks(tracks.value))
+
+    private fun askDownload(tracks: List<Track>) {
+        val request = DownloadRequest(tracks, freeBytes = Graph.downloads.freeBytes())
+        _downloadRequest.value = request
+        sizeJob?.cancel()
+        sizeJob = viewModelScope.launch {
+            val bytes = try {
+                withContext(Dispatchers.IO) { Graph.api.totalSize(tracks.map { it.id }) { ensureActive() } }
+            } catch (_: IOException) {
+                null
+            }
+            _downloadRequest.value = request.copy(bytes = bytes, sizeFailed = bytes == null)
+        }
+    }
+
+    fun confirmDownload() {
+        _downloadRequest.value?.let { Downloader.enqueue(getApplication(), it.tracks) }
+        dismissDownload()
+    }
+
+    fun dismissDownload() {
+        sizeJob?.cancel()
+        _downloadRequest.value = null
+    }
+
+    fun retryFailed() = Downloader.enqueue(getApplication(), downloadQueue.value.failed)
 
     fun downloadAlbum(track: Track) = download(albumTracks(tracks.value, track))
 
-    fun cancelDownloads() {
-        Downloader.cancelAll(getApplication())
-        Downloader.pruneFinished(getApplication())
-    }
+    fun cancelDownloads() = Downloader.cancelAll(getApplication())
 
-    fun clearFailed() = Downloader.pruneFinished(getApplication())
+    fun clearFailed() = Graph.downloadQueue.clearFailed()
+
+    fun setWifiOnly(on: Boolean) {
+        Graph.settings.update { it.copy(downloadOnWifiOnly = on) }
+        Downloader.restart(getApplication())
+    }
 
     fun deleteDownload(track: Track) {
         Graph.downloads.delete(track)
@@ -538,6 +595,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         remote.selectLocal()
+        cancelDownloads()
         val c = controller
         c?.stop()
         c?.clearMediaItems()
@@ -561,5 +619,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         controller?.release()
         controller = null
+    }
+
+    private companion object {
+        const val CONFIRM_FROM = 100
     }
 }

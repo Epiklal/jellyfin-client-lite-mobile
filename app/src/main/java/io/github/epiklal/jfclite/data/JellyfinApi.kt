@@ -60,6 +60,15 @@ private data class Item(
 )
 
 @Serializable
+private data class SizePage(val Items: List<SizeItem> = emptyList())
+
+@Serializable
+private data class SizeItem(val MediaSources: List<MediaSource>? = null)
+
+@Serializable
+private data class MediaSource(val Size: Long? = null)
+
+@Serializable
 data class ServerInfo(val ServerName: String = "", val Version: String = "", val Id: String = "")
 
 @Serializable
@@ -313,6 +322,24 @@ class JellyfinApi(
                 *filters,
             ),
         ).TotalRecordCount
+    }
+
+    /** Größe der Originaldateien zusammen, in Bytes. [onPage] läuft nach jeder Abfrage und darf abbrechen. */
+    fun totalSize(ids: List<String>, onPage: () -> Unit = {}): Long {
+        val user = userId ?: error("not logged in")
+        return ids.chunked(100).sumOf { chunk ->
+            onPage()
+            get<SizePage>(
+                url(
+                    "/Users/$user/Items",
+                    "Ids" to chunk.joinToString(","),
+                    "Fields" to "MediaSources",
+                    "EnableImages" to "false",
+                    "EnableUserData" to "false",
+                ),
+                slowHttp,
+            ).Items.sumOf { it.MediaSources?.firstOrNull()?.Size ?: 0L }
+        }
     }
 
     /**
