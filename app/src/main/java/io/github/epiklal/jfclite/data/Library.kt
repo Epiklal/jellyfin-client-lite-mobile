@@ -98,15 +98,19 @@ class Library(
                 }
                 downloads.refreshMetadata(_tracks.value)
             } catch (e: ApiError) {
-                if (e.kind == ApiError.Kind.TOKEN_EXPIRED) {
-                    settings.saveLogin(null)
-                    publish(emptyList())
-                    _status.value = LibraryStatus.LoggedOut
-                } else goOffline(e.message ?: "")
+                failed(e)
             } catch (e: IOException) {
                 goOffline(e.message ?: e.javaClass.simpleName)
             }
         }
+    }
+
+    private fun failed(e: ApiError) {
+        if (e.kind == ApiError.Kind.TOKEN_EXPIRED) {
+            settings.saveLogin(null)
+            publish(emptyList())
+            _status.value = LibraryStatus.LoggedOut
+        } else goOffline(e.message ?: "")
     }
 
     private fun goOffline(reason: String) {
@@ -124,8 +128,11 @@ class Library(
         withContext(Dispatchers.IO) {
             val login = settings.login.value ?: return@withContext
             try {
+                api.checkToken()
                 fetch(login)
                 downloads.refreshMetadata(_tracks.value)
+            } catch (e: ApiError) {
+                failed(e)
             } catch (e: IOException) {
                 goOffline(e.message ?: "")
             }

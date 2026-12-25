@@ -142,6 +142,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onEvents(player: Player, events: Player.Events) = refresh()
             })
             refresh()
+            // Prozess lief noch, der Dienst nicht mehr: die geladene Liste meldet sich nicht von selbst noch einmal
+            if (c.mediaItemCount == 0) library.tracks.value.takeIf { it.isNotEmpty() }?.let(::onLibraryChanged)
             startLibrary()
         }
         // Songtext und Liste folgen dem angezeigten Titel, hier oder auf dem gesteuerten Gerät
@@ -201,7 +203,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             // Server weg: nur noch Heruntergeladenes, neu ansetzen statt Stream-Fehler abzuwarten
             Graph.source.value = QueueSource.Downloads
             Graph.playbackError.value = null
-            setQueue(Graph.newOrder(), 0, 0, Graph.settings.prefs.value.autoplay || c.playWhenReady)
+            setQueue(Graph.newOrder(), 0, 0, c.playWhenReady)
             return
         }
         if (!library.isOffline && Graph.source.value == QueueSource.Downloads && _view.value != ListView.Downloads) {
@@ -215,8 +217,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             Graph.order.value = (0 until c.mediaItemCount).mapNotNull { library.find(c.getMediaItemAt(it).mediaId) }
             if (Graph.order.value.size == c.mediaItemCount && Graph.source.value == QueueSource.Library) return
         }
-        val ids = list.mapTo(HashSet()) { it.id }
-        if (Graph.order.value.all { it.id in ids } && Graph.order.value.size == list.size) return
+        val byId = list.associateBy { it.id }
+        if (Graph.order.value.all { it.id in byId } && Graph.order.value.size == list.size) {
+            // Dieselben Titel, vielleicht mit neuen Angaben (korrigierte Tags): Reihenfolge bleibt
+            Graph.order.value = Graph.order.value.map { byId.getValue(it.id) }
+            return
+        }
         // Anderer Inhalt: neue Reihenfolge, laufender Titel spielt weiter
         if (Graph.source.value == QueueSource.Library) continueInNewOrder() else Graph.newOrder()
     }

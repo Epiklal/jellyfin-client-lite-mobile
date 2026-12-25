@@ -2,6 +2,7 @@ package io.github.epiklal.jfclite.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -13,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -29,6 +31,7 @@ import io.github.epiklal.jfclite.ui.MainActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -48,8 +51,13 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val http = OkHttpDataSource.Factory(Graph.http)
         val dataSource = DefaultDataSource.Factory(this, http)
+        // Download gelöscht, während der Titel in der Warteschlange steht: dann vom Server
+        val audio = ResolvingDataSource.Factory(dataSource) { spec ->
+            val file = spec.uri.takeIf { it.scheme == "file" }?.path?.let(::File)
+            if (file == null || file.exists()) spec else spec.withUri(Uri.parse(Graph.api.streamUrl(file.name)))
+        }
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(audio))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 true,
@@ -129,7 +137,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPlaybackStateChanged(state: Int) {
             // Am Ende der Liste: ganze Bibliothek neu mischen und weiter
-            if (state == Player.STATE_ENDED) restartWithFreshShuffle(play = true)
+            if (state == Player.STATE_ENDED) restartWithFreshShuffle()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -148,7 +156,7 @@ class PlaybackService : MediaSessionService() {
                         // ID gibt es noch, nur die Datei nicht: wie jeder andere Fehler zählen
                         skipAfterError(error)
                     } else {
-                        restartWithFreshShuffle(play = true)
+                        restartWithFreshShuffle()
                     }
                 }
                 return
@@ -168,12 +176,13 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    // Hier und unten kein play(): der Player merkt sich über Fehler hinweg, ob er spielen oder pausiert sein soll
+
     private fun skipAfterError(error: PlaybackException) {
         errorsInRow++
         if (errorsInRow < MAX_ERRORS_IN_ROW && player.mediaItemCount > 1) {
             if (player.hasNextMediaItem()) player.seekToNextMediaItem() else player.seekTo(0, 0)
             player.prepare()
-            player.play()
         } else {
             Graph.playbackError.value = getString(R.string.error_playback, error.errorCodeName)
         }
@@ -192,17 +201,15 @@ class PlaybackService : MediaSessionService() {
         errorsInRow = 0
         player.setMediaItems(tracks.map { Graph.mediaItem(it) }, 0, 0)
         player.prepare()
-        player.play()
     }
 
-    private fun restartWithFreshShuffle(play: Boolean) {
+    private fun restartWithFreshShuffle() {
         Graph.scope.launch(Dispatchers.Main) {
             val tracks = Graph.newOrder(forceShuffle = true)
             if (tracks.isEmpty()) return@launch
             Graph.source.value = QueueSource.Library
             player.setMediaItems(tracks.map { Graph.mediaItem(it) }, 0, 0)
             player.prepare()
-            if (play) player.play()
         }
     }
 
