@@ -12,6 +12,15 @@ go out untouched, with no transcoding, so the server has very little to do.
 > On Android 13 and later you can pick a language just for this app under
 > Settings → Apps → Jellyfin Client Lite → Language.
 
+<p>
+  <img src="docs/demo.gif" width="24%" alt="Scrolling the library, starting a track and swiping to the next one">
+  <img src="docs/now-playing.png" width="24%" alt="Now playing with the album cover">
+  <img src="docs/lyrics.png" width="24%" alt="Synced lyrics with the current line highlighted">
+  <img src="docs/devices.png" width="24%" alt="List of devices that can be controlled">
+</p>
+
+*Recorded with a test server; the artists and covers are made up.*
+
 ## What it does
 
 - shuffles your entire library and reshuffles when it reaches the end. A
